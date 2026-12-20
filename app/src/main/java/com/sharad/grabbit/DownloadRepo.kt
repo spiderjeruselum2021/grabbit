@@ -33,6 +33,7 @@ data class DlJob(
     val detail: String = "Waiting in queue…",
     val savedUri: Uri? = null,
     val savedMime: String? = null,
+    val isConvert: Boolean = false,
 ) {
     val active get() = state == JobState.QUEUED || state == JobState.RUNNING || state == JobState.SAVING
 }
@@ -68,6 +69,18 @@ object DownloadRepo {
         DownloadService.start(app)
         fresh.forEach { start(app, it.id) }
         return fresh.size
+    }
+
+    /** Queue a local video (content:// uri) for conversion to audio. */
+    fun enqueueConvert(context: Context, uri: Uri, name: String, options: DlOptions) {
+        val app = context.applicationContext
+        val job = DlJob(
+            UUID.randomUUID().toString(), seqGen.incrementAndGet(), uri.toString(), options,
+            name, isConvert = true, detail = "Waiting in queue…",
+        )
+        _jobs.update { listOf(job) + it }
+        DownloadService.start(app)
+        start(app, job.id)
     }
 
     private fun start(app: Context, id: String) {
@@ -111,10 +124,17 @@ object DownloadRepo {
         val job = get(id) ?: return
         set(id) { it.copy(state = JobState.RUNNING, detail = "Fetching link…") }
         get(id)?.let { Notifier.progress(app, it) }
-        val workDir = File(app.cacheDir, "dl/$id-${System.nanoTime()}").apply { mkdirs() }
+        val stamp = System.nanoTime()
+        val workDir = File(app.cacheDir, "dl/$id-$stamp").apply { mkdirs() }
+        val inputDir = File(app.cacheDir, "convert/$id-$stamp")
         try {
             Engine.ensureInit(app)
-            val req = buildRequest(app, job, workDir)
+            val source = if (job.isConvert) {
+                set(id) { it.copy(detail = "Reading video…") }
+                Uri.fromFile(copyInput(app, job, inputDir)).toString()
+            } else job.url
+            if (id in cancelled) throw InterruptedException()
+            val req = buildRequest(app, job, source, workDir)
             YoutubeDL.getInstance().execute(req, id, false) { progress, eta, line ->
                 onOutput(app, id, progress, eta, line)
             }
@@ -150,6 +170,7 @@ object DownloadRepo {
             }
         } finally {
             workDir.deleteRecursively()
+            inputDir.deleteRecursively()
             running.remove(id)
             lastNotified.remove(id)
         }
@@ -157,7 +178,7 @@ object DownloadRepo {
 
     private fun onOutput(app: Context, id: String, progress: Float, eta: Long, line: String) {
         if (id in cancelled) return
-        val title = parseTitle(line)
+        val title = if (get(id)?.isConvert == true) null else parseTitle(line)
         val phase = phaseOf(line)
         set(id) { j ->
             val detail = when {
@@ -179,9 +200,36 @@ object DownloadRepo {
         }
     }
 
-    private fun buildRequest(app: Context, job: DlJob, workDir: File): YoutubeDLRequest {
+    private fun copyInput(app: Context, job: DlJob, dir: File): File {
+        dir.mkdirs()
+        val ext = job.title.substringAfterLast('.', "").lowercase().takeIf { it.length in 2..4 } ?: "mp4"
+        val out = File(dir, "input.$ext")
+        app.contentResolver.openInputStream(Uri.parse(job.url))?.use { input ->
+            out.outputStream().use { input.copyTo(it, 1 shl 20) }
+        } ?: error("Could not open the video file")
+        return out
+    }
+
+    private fun buildConvertRequest(job: DlJob, source: String, workDir: File): YoutubeDLRequest {
         val o = job.options
-        val req = YoutubeDLRequest(job.url)
+        val base = job.title.substringBeforeLast('.').ifBlank { "audio" }
+            .replace(Regex("""[/\\:*?"<>|]"""), "_").replace("%", "%%").take(100)
+        val req = YoutubeDLRequest(source)
+        req.addOption("--enable-file-urls")
+        req.addOption("-P", workDir.absolutePath)
+        req.addOption("-o", "$base.%(ext)s")
+        req.addOption("--newline")
+        req.addOption("--no-mtime")
+        req.addOption("-x")
+        req.addOption("--audio-format", o.audioFormat)
+        o.bitrateKbps?.let { req.addOption("--audio-quality", "${it}K") }
+        return req
+    }
+
+    private fun buildRequest(app: Context, job: DlJob, source: String, workDir: File): YoutubeDLRequest {
+        if (job.isConvert) return buildConvertRequest(job, source, workDir)
+        val o = job.options
+        val req = YoutubeDLRequest(source)
         req.addOption("-P", workDir.absolutePath)
         req.addOption("-o", "%(title).80B [%(id)s].%(ext)s")
         req.addOption("--no-mtime")
@@ -229,7 +277,7 @@ object DownloadRepo {
 
     private fun phaseOf(line: String): String? = when {
         line.startsWith("[Merger]") -> "Merging video and audio…"
-        line.startsWith("[ExtractAudio]") -> "Converting audio…"
+        line.startsWith("[ExtractAudio]") -> "Converting to audio…"
         line.startsWith("[EmbedSubtitle]") -> "Adding subtitles…"
         line.startsWith("[EmbedThumbnail]") || line.startsWith("[Metadata]") -> "Finishing…"
         line.contains("Downloading playlist") -> "Reading playlist…"

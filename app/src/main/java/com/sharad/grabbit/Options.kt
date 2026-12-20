@@ -10,11 +10,13 @@ data class DlOptions(
     val audioFormat: String = "mp3",
     val subtitles: Boolean = false,
     val playlist: Boolean = false,
+    val bitrateKbps: Int? = null,
 ) {
     fun label(): String = when (mode) {
         Mode.VIDEO -> "Video · " + (maxHeight?.let { "${it}p" } ?: "Best") +
             (if (subtitles) " · subs" else "") + (if (playlist) " · playlist" else "")
-        Mode.AUDIO -> "Audio · ${audioFormat.uppercase()}" + (if (playlist) " · playlist" else "")
+        Mode.AUDIO -> "Audio · " + (if (audioFormat == "best") "Original" else audioFormat.uppercase()) +
+            (bitrateKbps?.let { " · $it kbps" } ?: "") + (if (playlist) " · playlist" else "")
     }
 }
 

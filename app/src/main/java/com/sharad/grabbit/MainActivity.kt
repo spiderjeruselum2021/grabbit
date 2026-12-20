@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -19,7 +20,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.android.material.tabs.TabLayout
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.textfield.TextInputEditText
@@ -47,6 +50,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var emptyText: TextView
     private lateinit var downloadsHeader: TextView
     private lateinit var jobsList: LinearLayout
+
+    private lateinit var tabs: TabLayout
+    private lateinit var downloadPane: View
+    private lateinit var convertPane: View
+    private lateinit var sourceCard: View
+    private lateinit var sourceName: TextView
+    private lateinit var sourceInfo: TextView
+    private lateinit var convFormatGroup: ChipGroup
+    private lateinit var bitrateGroup: ChipGroup
+    private lateinit var bitrateLabel: View
+    private lateinit var bitrateScroll: View
+    private lateinit var bitrateHint: TextView
+    private lateinit var convertBtn: MaterialButton
+
+    private var convUri: Uri? = null
+    private var convName: String = ""
+    private var convInfo: AudioInfo? = null
 
     private val rows = LinkedHashMap<String, Row>()
 
@@ -76,6 +96,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val pickVideo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onVideoPicked(uri)
+    }
+
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -98,7 +122,29 @@ class MainActivity : AppCompatActivity() {
         downloadsHeader = findViewById(R.id.downloadsHeader)
         jobsList = findViewById(R.id.jobsList)
 
+        tabs = findViewById(R.id.tabs)
+        downloadPane = findViewById(R.id.downloadPane)
+        convertPane = findViewById(R.id.convertPane)
+        sourceCard = findViewById(R.id.sourceCard)
+        sourceName = findViewById(R.id.sourceName)
+        sourceInfo = findViewById(R.id.sourceInfo)
+        convFormatGroup = findViewById(R.id.convFormatGroup)
+        bitrateGroup = findViewById(R.id.bitrateGroup)
+        bitrateLabel = findViewById(R.id.bitrateLabel)
+        bitrateScroll = findViewById(R.id.bitrateScroll)
+        bitrateHint = findViewById(R.id.bitrateHint)
+        convertBtn = findViewById(R.id.convertBtn)
+
         applyOptions(OptionsStore.load(this))
+        setupConverter()
+        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) = showTab(tab.position)
+            override fun onTabUnselected(tab: TabLayout.Tab) {}
+            override fun onTabReselected(tab: TabLayout.Tab) {}
+        })
+        val startTab = savedInstanceState?.getInt("tab") ?: 0
+        tabs.getTabAt(startTab)?.select()
+        showTab(startTab)
 
         modeGroup.addOnButtonCheckedListener { _, _, _ -> showModeOptions() }
         findViewById<MaterialButton>(R.id.pasteBtn).setOnClickListener { pasteFromClipboard() }
@@ -131,6 +177,122 @@ class MainActivity : AppCompatActivity() {
         }
 
         handleShare(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", tabs.selectedTabPosition)
+    }
+
+    private fun showTab(position: Int) {
+        downloadPane.visibility = if (position == 0) View.VISIBLE else View.GONE
+        convertPane.visibility = if (position == 1) View.VISIBLE else View.GONE
+    }
+
+    // ---------- video → audio converter ----------
+
+    private fun setupConverter() {
+        val prefs = getSharedPreferences("options", MODE_PRIVATE)
+        convFormatGroup.check(
+            when (prefs.getString("conv_format", "mp3")) {
+                "m4a" -> R.id.cM4a; "opus" -> R.id.cOpus; "best" -> R.id.cOriginal; else -> R.id.cMp3
+            }
+        )
+        convFormatGroup.setOnCheckedStateChangeListener { _, _ ->
+            prefs.edit().putString("conv_format", convFormat()).apply()
+            rebuildBitrates()
+        }
+        findViewById<MaterialButton>(R.id.pickVideoBtn).setOnClickListener {
+            pickVideo.launch(arrayOf("video/*", "audio/*"))
+        }
+        convertBtn.setOnClickListener { startConversion() }
+        rebuildBitrates()
+    }
+
+    private fun convFormat(): String = when (convFormatGroup.checkedChipId) {
+        R.id.cM4a -> "m4a"; R.id.cOpus -> "opus"; R.id.cOriginal -> "best"; else -> "mp3"
+    }
+
+    private fun onVideoPicked(uri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: Exception) {
+        }
+        convUri = uri
+        convInfo = null
+        convName = AudioProbe.displayName(this, uri)
+        sourceCard.visibility = View.VISIBLE
+        sourceName.text = convName
+        sourceInfo.text = "Reading audio track…"
+        convertBtn.isEnabled = false
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try { Result.success(AudioProbe.probe(this@MainActivity, uri)) } catch (e: Exception) { Result.failure(e) }
+            }
+            if (convUri != uri) return@launch
+            result.onSuccess { info ->
+                if (info == null) {
+                    sourceInfo.text = "This file has no audio track."
+                    convertBtn.isEnabled = false
+                } else {
+                    convInfo = info
+                    sourceInfo.text = info.describe()
+                    convertBtn.isEnabled = true
+                }
+            }.onFailure {
+                sourceInfo.text = "Couldn't read the audio details, but you can still try converting."
+                convertBtn.isEnabled = true
+            }
+            rebuildBitrates()
+        }
+    }
+
+    private fun rebuildBitrates() {
+        val format = convFormat()
+        bitrateGroup.removeAllViews()
+        if (format == "best") {
+            bitrateLabel.visibility = View.GONE
+            bitrateScroll.visibility = View.GONE
+            bitrateHint.text = "Copies the audio exactly as it is in the video: fastest, no quality loss. " +
+                "The file type follows the source (AAC → .m4a, Opus → .opus)."
+            return
+        }
+        bitrateLabel.visibility = View.VISIBLE
+        bitrateScroll.visibility = View.VISIBLE
+        val info = convInfo
+        val best = AudioProbe.bestBitrate(format, info)
+        for (kbps in AudioProbe.bitratesFor[format].orEmpty()) {
+            val chip = layoutInflater.inflate(R.layout.item_chip, bitrateGroup, false) as Chip
+            chip.id = View.generateViewId()
+            chip.tag = kbps
+            chip.text = if (kbps == best) "$kbps kbps ✓" else "$kbps kbps"
+            bitrateGroup.addView(chip)
+            if (kbps == best) chip.isChecked = true
+        }
+        val src = info?.kbps
+        bitrateHint.text = when {
+            convUri == null -> "Choose a video and the best bitrate for it is picked automatically."
+            info == null -> "Couldn't detect the source audio, so the highest bitrate is selected."
+            info.lossless -> "The source audio is lossless, so the highest bitrate is selected."
+            src == null -> "Couldn't measure the source bitrate, so the highest is selected."
+            best != null && src > best -> "Source audio is about $src kbps; $best kbps is the highest this format allows."
+            else -> "Source audio is about $src kbps, so $best kbps keeps its full quality. " +
+                "Anything higher only makes the file bigger."
+        }
+    }
+
+    private fun startConversion() {
+        val uri = convUri ?: return
+        val format = convFormat()
+        val kbps = if (format == "best") null
+        else bitrateGroup.findViewById<Chip>(bitrateGroup.checkedChipId)?.tag as? Int
+            ?: AudioProbe.bestBitrate(format, convInfo)
+        maybeAskNotifications()
+        DownloadRepo.enqueueConvert(
+            this, uri, convName,
+            DlOptions(mode = Mode.AUDIO, audioFormat = format, bitrateKbps = kbps),
+        )
+        toast("Conversion started")
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -228,7 +390,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val activeCount = jobs.count { it.active }
-        downloadsHeader.text = if (activeCount > 0) "Downloads · $activeCount active" else getString(R.string.downloads)
+        downloadsHeader.text = if (activeCount > 0) "${getString(R.string.downloads)} · $activeCount active" else getString(R.string.downloads)
         emptyText.visibility = if (jobs.isEmpty()) View.VISIBLE else View.GONE
         clearBtn.visibility = if (jobs.any { !it.active }) View.VISIBLE else View.GONE
     }
@@ -299,6 +461,7 @@ class MainActivity : AppCompatActivity() {
         val shared = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
         val urls = extractUrls(shared)
         if (urls.isNotEmpty()) {
+            if (::tabs.isInitialized) tabs.getTabAt(0)?.select()
             appendUrls(urls)
             toast("Link added — pick your options and tap Download")
         }

@@ -11,10 +11,18 @@
     <string name="subs">Embed English subtitles</string>
     <string name="playlist">Download whole playlist</string>
     <string name="download">Download</string>
-    <string name="downloads">Downloads</string>
+    <string name="downloads">Downloads &amp; conversions</string>
     <string name="clear_finished">Clear finished</string>
     <string name="no_downloads">No downloads yet. Up to 3 run at the same time; the rest wait in the queue.</string>
     <string name="update">Update yt-dlp</string>
     <string name="import_cookies">Import cookies.txt</string>
     <string name="footer">Tip: in any app, tap Share → Grabbit.\nVideos save to Movies/Grabbit, audio to Music/Grabbit, photos to Pictures/Grabbit.</string>
+    <string name="tab_download">Download</string>
+    <string name="tab_convert">Video → Audio</string>
+    <string name="convert_intro">Turn a video on your phone into an audio file.</string>
+    <string name="pick_video">Choose video</string>
+    <string name="output_format">Output format</string>
+    <string name="original">Original (no re-encode)</string>
+    <string name="bitrate">Bitrate</string>
+    <string name="convert">Convert to audio</string>
 </resources>
