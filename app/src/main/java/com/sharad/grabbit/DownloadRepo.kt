@@ -129,12 +129,18 @@ object DownloadRepo {
         val inputDir = File(app.cacheDir, "convert/$id-$stamp")
         try {
             Engine.ensureInit(app)
+            if (job.isConvert && job.options.autoBitrate && job.options.bitrateKbps == null) {
+                val info = try { AudioProbe.probe(app, Uri.parse(job.url)) } catch (e: Exception) { null }
+                val kbps = AudioProbe.bestBitrate(job.options.audioFormat, info)
+                set(id) { it.copy(options = it.options.copy(bitrateKbps = kbps)) }
+            }
+            val current = get(id) ?: return
             val source = if (job.isConvert) {
                 set(id) { it.copy(detail = "Reading video…") }
                 Uri.fromFile(copyInput(app, job, inputDir)).toString()
             } else job.url
             if (id in cancelled) throw InterruptedException()
-            val req = buildRequest(app, job, source, workDir)
+            val req = buildRequest(app, current, source, workDir)
             YoutubeDL.getInstance().execute(req, id, false) { progress, eta, line ->
                 onOutput(app, id, progress, eta, line)
             }

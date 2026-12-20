@@ -19,8 +19,9 @@
     <string name="footer">Tip: in any app, tap Share → Grabbit.\nVideos save to Movies/Grabbit, audio to Music/Grabbit, photos to Pictures/Grabbit.</string>
     <string name="tab_download">Download</string>
     <string name="tab_convert">Video → Audio</string>
-    <string name="convert_intro">Turn a video on your phone into an audio file.</string>
-    <string name="pick_video">Choose video</string>
+    <string name="convert_intro">Turn videos on your phone into audio files. Pick as many as you like; they convert one after another in the queue (3 at a time).</string>
+    <string name="pick_video">Choose videos</string>
+    <string name="clear_selection">Clear</string>
     <string name="output_format">Output format</string>
     <string name="original">Original (no re-encode)</string>
     <string name="bitrate">Bitrate</string>

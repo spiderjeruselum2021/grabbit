@@ -64,9 +64,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bitrateHint: TextView
     private lateinit var convertBtn: MaterialButton
 
-    private var convUri: Uri? = null
-    private var convName: String = ""
-    private var convInfo: AudioInfo? = null
 
     private val rows = LinkedHashMap<String, Row>()
 
@@ -96,8 +93,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val pickVideo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) onVideoPicked(uri)
+    private val pickVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) onVideosPicked(uris)
     }
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -191,6 +188,14 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- video → audio converter ----------
 
+    private class Picked(val uri: Uri, val name: String) {
+        var info: AudioInfo? = null
+        var status: String = "reading…"   // reading… / ok / no audio / unreadable
+    }
+
+    private val picked = mutableListOf<Picked>()
+    private var autoChipId = View.NO_ID
+
     private fun setupConverter() {
         val prefs = getSharedPreferences("options", MODE_PRIVATE)
         convFormatGroup.check(
@@ -201,80 +206,142 @@ class MainActivity : AppCompatActivity() {
         convFormatGroup.setOnCheckedStateChangeListener { _, _ ->
             prefs.edit().putString("conv_format", convFormat()).apply()
             rebuildBitrates()
+            renderPicked()
         }
         findViewById<MaterialButton>(R.id.pickVideoBtn).setOnClickListener {
-            pickVideo.launch(arrayOf("video/*", "audio/*"))
+            pickVideos.launch(arrayOf("video/*", "audio/*"))
+        }
+        findViewById<MaterialButton>(R.id.clearPickedBtn).setOnClickListener {
+            picked.clear()
+            renderPicked()
+            rebuildBitrates()
         }
         convertBtn.setOnClickListener { startConversion() }
         rebuildBitrates()
+        renderPicked()
     }
 
     private fun convFormat(): String = when (convFormatGroup.checkedChipId) {
         R.id.cM4a -> "m4a"; R.id.cOpus -> "opus"; R.id.cOriginal -> "best"; else -> "mp3"
     }
 
-    private fun onVideoPicked(uri: Uri) {
-        try {
-            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (_: Exception) {
-        }
-        convUri = uri
-        convInfo = null
-        convName = AudioProbe.displayName(this, uri)
-        sourceCard.visibility = View.VISIBLE
-        sourceName.text = convName
-        sourceInfo.text = "Reading audio track…"
-        convertBtn.isEnabled = false
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try { Result.success(AudioProbe.probe(this@MainActivity, uri)) } catch (e: Exception) { Result.failure(e) }
+    private fun onVideosPicked(uris: List<Uri>) {
+        val known = picked.map { it.uri }.toSet()
+        val fresh = uris.filter { it !in known }.map { uri ->
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
             }
-            if (convUri != uri) return@launch
-            result.onSuccess { info ->
-                if (info == null) {
-                    sourceInfo.text = "This file has no audio track."
-                    convertBtn.isEnabled = false
-                } else {
-                    convInfo = info
-                    sourceInfo.text = info.describe()
-                    convertBtn.isEnabled = true
+            Picked(uri, AudioProbe.displayName(this, uri))
+        }
+        if (fresh.isEmpty()) return
+        picked.addAll(fresh)
+        renderPicked()
+        rebuildBitrates()
+        lifecycleScope.launch {
+            for (p in fresh) {
+                val result = withContext(Dispatchers.IO) {
+                    try { Result.success(AudioProbe.probe(this@MainActivity, p.uri)) } catch (e: Exception) { Result.failure(e) }
                 }
-            }.onFailure {
-                sourceInfo.text = "Couldn't read the audio details, but you can still try converting."
-                convertBtn.isEnabled = true
+                result.onSuccess { info ->
+                    p.info = info
+                    p.status = if (info == null) "no audio" else "ok"
+                }.onFailure { p.status = "unreadable" }
+                renderPicked()
             }
             rebuildBitrates()
         }
     }
 
+    private fun isAuto(): Boolean = bitrateGroup.checkedChipId == autoChipId
+
+    private fun chosenKbps(): Int? =
+        bitrateGroup.findViewById<Chip>(bitrateGroup.checkedChipId)?.tag as? Int
+
+    private fun renderPicked() {
+        val usable = picked.filter { it.status != "no audio" }
+        sourceCard.visibility = if (picked.isEmpty()) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.clearPickedBtn).visibility = if (picked.isEmpty()) View.GONE else View.VISIBLE
+        sourceName.text = when (picked.size) {
+            0 -> ""
+            1 -> picked[0].name
+            else -> "${picked.size} files selected"
+        }
+        val format = convFormat()
+        val lines = picked.take(20).map { p ->
+            val target = when {
+                format == "best" -> "copy as is"
+                p.status == "ok" && isAuto() -> "→ ${AudioProbe.bestBitrate(format, p.info)} kbps"
+                p.status == "ok" -> "→ ${chosenKbps() ?: AudioProbe.bestBitrate(format, p.info)} kbps"
+                else -> ""
+            }
+            val detail = when (p.status) {
+                "ok" -> p.info!!.describe()
+                "no audio" -> "no audio track — will be skipped"
+                "unreadable" -> "couldn't read details (will still try)"
+                else -> "reading…"
+            }
+            if (picked.size == 1) "$detail  $target" else "• ${p.name}\n   $detail  $target"
+        }
+        sourceInfo.text = lines.joinToString("\n") +
+            if (picked.size > 20) "\n…and ${picked.size - 20} more" else ""
+        convertBtn.isEnabled = usable.isNotEmpty()
+        convertBtn.text = when (usable.size) {
+            0, 1 -> getString(R.string.convert)
+            else -> "Convert ${usable.size} files"
+        }
+    }
+
     private fun rebuildBitrates() {
         val format = convFormat()
+        val previousFixed = if (bitrateGroup.childCount > 0 && !isAuto()) chosenKbps() else null
         bitrateGroup.removeAllViews()
         if (format == "best") {
             bitrateLabel.visibility = View.GONE
             bitrateScroll.visibility = View.GONE
-            bitrateHint.text = "Copies the audio exactly as it is in the video: fastest, no quality loss. " +
+            bitrateHint.text = "Copies the audio exactly as it is in each video: fastest, no quality loss. " +
                 "The file type follows the source (AAC → .m4a, Opus → .opus)."
             return
         }
         bitrateLabel.visibility = View.VISIBLE
         bitrateScroll.visibility = View.VISIBLE
-        val info = convInfo
-        val best = AudioProbe.bestBitrate(format, info)
-        for (kbps in AudioProbe.bitratesFor[format].orEmpty()) {
+
+        val single = picked.singleOrNull()?.takeIf { it.status == "ok" }
+        val autoChip = layoutInflater.inflate(R.layout.item_chip, bitrateGroup, false) as Chip
+        autoChip.id = View.generateViewId()
+        autoChipId = autoChip.id
+        autoChip.text = single?.let { "Auto (${AudioProbe.bestBitrate(format, it.info)} kbps) ✓" } ?: "Auto (best per file) ✓"
+        bitrateGroup.addView(autoChip)
+
+        val options = AudioProbe.bitratesFor[format].orEmpty()
+        for (kbps in options) {
             val chip = layoutInflater.inflate(R.layout.item_chip, bitrateGroup, false) as Chip
             chip.id = View.generateViewId()
             chip.tag = kbps
-            chip.text = if (kbps == best) "$kbps kbps ✓" else "$kbps kbps"
+            chip.text = "$kbps kbps"
             bitrateGroup.addView(chip)
-            if (kbps == best) chip.isChecked = true
         }
+        val keep = previousFixed?.takeIf { it in options }
+        if (keep != null) {
+            for (i in 0 until bitrateGroup.childCount) {
+                val c = bitrateGroup.getChildAt(i) as Chip
+                if (c.tag == keep) c.isChecked = true
+            }
+        } else {
+            autoChip.isChecked = true
+        }
+        bitrateGroup.setOnCheckedStateChangeListener { _, _ -> renderPicked() }
+
+        val info = single?.info
         val src = info?.kbps
+        val best = AudioProbe.bestBitrate(format, info)
         bitrateHint.text = when {
-            convUri == null -> "Choose a video and the best bitrate for it is picked automatically."
-            info == null -> "Couldn't detect the source audio, so the highest bitrate is selected."
-            info.lossless -> "The source audio is lossless, so the highest bitrate is selected."
-            src == null -> "Couldn't measure the source bitrate, so the highest is selected."
+            picked.isEmpty() -> "Choose one or more videos. Auto picks the best bitrate for each file."
+            picked.size > 1 -> "Auto gives every file the highest bitrate that's useful for its own audio " +
+                "(never more than the source, so files don't grow for nothing)."
+            info == null -> "Couldn't detect the source audio, so Auto uses the highest bitrate."
+            info.lossless -> "The source audio is lossless, so Auto uses the highest bitrate."
+            src == null -> "Couldn't measure the source bitrate, so Auto uses the highest."
             best != null && src > best -> "Source audio is about $src kbps; $best kbps is the highest this format allows."
             else -> "Source audio is about $src kbps, so $best kbps keeps its full quality. " +
                 "Anything higher only makes the file bigger."
@@ -282,17 +349,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startConversion() {
-        val uri = convUri ?: return
         val format = convFormat()
-        val kbps = if (format == "best") null
-        else bitrateGroup.findViewById<Chip>(bitrateGroup.checkedChipId)?.tag as? Int
-            ?: AudioProbe.bestBitrate(format, convInfo)
+        val todo = picked.filter { it.status != "no audio" }
+        if (todo.isEmpty()) return
+        val auto = format != "best" && isAuto()
+        val fixed = if (format == "best" || auto) null else chosenKbps()
         maybeAskNotifications()
-        DownloadRepo.enqueueConvert(
-            this, uri, convName,
-            DlOptions(mode = Mode.AUDIO, audioFormat = format, bitrateKbps = kbps),
-        )
-        toast("Conversion started")
+        for (p in todo) {
+            val kbps = when {
+                format == "best" -> null
+                auto -> if (p.status == "ok") AudioProbe.bestBitrate(format, p.info) else null
+                else -> fixed
+            }
+            DownloadRepo.enqueueConvert(
+                this, p.uri, p.name,
+                DlOptions(
+                    mode = Mode.AUDIO, audioFormat = format, bitrateKbps = kbps,
+                    autoBitrate = auto && kbps == null,
+                ),
+            )
+        }
+        toast(if (todo.size == 1) "Conversion started" else "${todo.size} files added to the queue")
+        picked.clear()
+        renderPicked()
+        rebuildBitrates()
     }
 
     override fun onNewIntent(intent: Intent) {
