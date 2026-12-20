@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Grabbit</string>
+    <string name="share_label">Download with Grabbit</string>
+    <string name="url_hint">Link from YouTube, X, Instagram, Facebook…</string>
+    <string name="paste">Paste link</string>
+    <string name="video">Video</string>
+    <string name="audio">Audio (MP3)</string>
+    <string name="quality">Max quality</string>
+    <string name="best">Best</string>
+    <string name="download">Download</string>
+    <string name="cancel">Cancel</string>
+    <string name="update">Update yt-dlp</string>
+    <string name="import_cookies">Import cookies.txt</string>
+    <string name="footer">Tip: in any app, tap Share → Grabbit.\nVideos save to Movies/Grabbit, audio to Music/Grabbit, photos to Pictures/Grabbit.</string>
+</resources>
