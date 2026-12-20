@@ -1,0 +1,8 @@
+<resources>
+    <color name="accent">#FF2196F3</color>
+    <color name="bg">#FF121212</color>
+    <color name="surface">#FF1C1C1E</color>
+    <color name="text">#FFECECEC</color>
+    <color name="text2">#FF9A9A9A</color>
+    <color name="launcher_bg">#FF1565C0</color>
+</resources>
