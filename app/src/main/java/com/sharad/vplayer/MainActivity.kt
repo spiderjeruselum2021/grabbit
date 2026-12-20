@@ -24,7 +24,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.sharad.vplayer.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +48,7 @@ class MainActivity : AppCompatActivity() {
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
         setSupportActionBar(b.toolbar)
-        b.list.layoutManager = LinearLayoutManager(this)
+        b.list.layoutManager = GridLayoutManager(this, 1)
         b.list.adapter = adapter
         b.grant.setOnClickListener { askPermission() }
         openFolderId = savedInstanceState?.getString("folder")
@@ -122,6 +122,15 @@ class MainActivity : AppCompatActivity() {
     private fun render() {
         val folder = folders.firstOrNull { it.id == openFolderId }
         if (openFolderId != null && folder == null) openFolderId = null
+        val glm = b.list.layoutManager as GridLayoutManager
+        val gridCols = maxOf(2, (resources.configuration.screenWidthDp / 170))
+        glm.spanCount = if (folder != null && Prefs.viewMode == 2) gridCols else 1
+        b.list.setPadding(
+            if (glm.spanCount > 1) (6 * resources.displayMetrics.density).toInt() else 0,
+            b.list.paddingTop,
+            if (glm.spanCount > 1) (6 * resources.displayMetrics.density).toInt() else 0,
+            b.list.paddingBottom
+        )
         if (folder == null) {
             supportActionBar?.title = "Folders"
             supportActionBar?.setDisplayHomeAsUpEnabled(false)
@@ -168,6 +177,13 @@ class MainActivity : AppCompatActivity() {
                         d.dismiss(); Prefs.setTheme(this, w)
                     }.show()
             }
+            R.id.m_view -> {
+                val names = arrayOf("List", "Details", "Grid")
+                AlertDialog.Builder(this).setTitle("View videos as")
+                    .setSingleChoiceItems(names, Prefs.viewMode) { d, w ->
+                        Prefs.setViewMode(this, w); render(); d.dismiss()
+                    }.show()
+            }
             R.id.m_sort -> {
                 val names = arrayOf("Name", "Date added", "Size", "Length")
                 AlertDialog.Builder(this).setTitle("Sort videos by")
@@ -207,12 +223,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun getItemCount() = rows.size
-        override fun getItemViewType(position: Int) = if (rows[position] is Row.F) 0 else 1
+        override fun getItemViewType(position: Int) = if (rows[position] is Row.F) 0 else 1 + Prefs.viewMode
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
             val inf = LayoutInflater.from(parent.context)
-            return if (viewType == 0) FolderVH(inf.inflate(R.layout.item_folder, parent, false))
-            else VideoVH(inf.inflate(R.layout.item_video, parent, false))
+            val layout = when (viewType) {
+                0 -> return FolderVH(inf.inflate(R.layout.item_folder, parent, false))
+                2 -> R.layout.item_video_details
+                3 -> R.layout.item_video_grid
+                else -> R.layout.item_video
+            }
+            return VideoVH(inf.inflate(layout, parent, false), viewType)
         }
 
         override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
@@ -235,19 +256,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    inner class VideoVH(v: View) : RecyclerView.ViewHolder(v) {
+    inner class VideoVH(v: View, private val type: Int) : RecyclerView.ViewHolder(v) {
         private val thumb = v.findViewById<ImageView>(R.id.thumb)
-        private val dur = v.findViewById<TextView>(R.id.duration)
+        private val dur: TextView? = v.findViewById(R.id.duration)
         private val prog = v.findViewById<ProgressBar>(R.id.progress)
         private val name = v.findViewById<TextView>(R.id.name)
         private val info = v.findViewById<TextView>(R.id.info)
+        private val info2: TextView? = v.findViewById(R.id.info2)
+
+        init {
+            // rounded thumbnail corners
+            v.findViewById<View>(R.id.thumbBox)?.clipToOutline = true
+        }
 
         fun bind(video: Video, position: Int) {
             name.text = video.name
-            dur.text = fmtTime(video.duration)
-            dur.visibility = if (video.duration > 0) View.VISIBLE else View.GONE
-            val res = if (video.height > 0) "${minOf(video.width, video.height)}p  •  " else ""
-            info.text = res + fmtSize(video.size)
+            dur?.text = fmtTime(video.duration)
+            dur?.visibility = if (video.duration > 0) View.VISIBLE else View.GONE
+            val res = if (video.height > 0) "${minOf(video.width, video.height)}p" else ""
+            when (type) {
+                2 -> {
+                    val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+                        .format(java.util.Date(video.dateAdded * 1000))
+                    info.text = listOf(fmtTime(video.duration), res, fmtSize(video.size), date)
+                        .filter { it.isNotEmpty() }.joinToString("  •  ")
+                    info2?.text = video.path?.substringBeforeLast('/') ?: ""
+                }
+                3 -> info.text = listOf(res, fmtSize(video.size)).filter { it.isNotEmpty() }.joinToString("  •  ")
+                else -> info.text = listOf(res, fmtSize(video.size)).filter { it.isNotEmpty() }.joinToString("  •  ")
+            }
             val p = Prefs.progress(this@MainActivity, video.key, video.duration)
             prog.visibility = if (p >= 0) View.VISIBLE else View.GONE
             if (p >= 0) prog.progress = p

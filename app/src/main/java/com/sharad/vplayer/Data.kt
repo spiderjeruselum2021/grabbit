@@ -109,6 +109,7 @@ object Prefs {
 
     var hwDefault: Boolean = true
     var sort: Int = 0
+    var viewMode: Int = 0   // 0 list, 1 details, 2 grid
 
     /** 0 = follow system, 1 = light, 2 = dark */
     var theme: Int = 0
@@ -131,6 +132,7 @@ object Prefs {
     fun init(ctx: Context) {
         hwDefault = sp(ctx).getBoolean("hw", true)
         sort = sp(ctx).getInt("sort", 0)
+        viewMode = sp(ctx).getInt("viewMode", 0).coerceIn(0, 2)
         theme = sp(ctx).getInt("theme", 0)
         val s = sp(ctx)
         seekStep = s.getInt("seekStep", 10)
@@ -168,6 +170,10 @@ object Prefs {
 
     fun setHw(ctx: Context, v: Boolean) {
         hwDefault = v; sp(ctx).edit().putBoolean("hw", v).apply()
+    }
+
+    fun setViewMode(ctx: Context, v: Int) {
+        viewMode = v; sp(ctx).edit().putInt("viewMode", v).apply()
     }
 
     fun setSort(ctx: Context, v: Int) {
