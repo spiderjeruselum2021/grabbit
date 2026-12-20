@@ -22,6 +22,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.view.ActionMode
+import java.io.File
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
@@ -38,6 +40,59 @@ class MainActivity : AppCompatActivity() {
     private var openFolderId: String? = null
     private val thumbs = LruCache<Long, Bitmap>(120)
     private val adapter = ListAdapter()
+    private val selected = LinkedHashSet<Long>()
+    private var actionMode: ActionMode? = null
+    private val ops by lazy { FileOps(this) { actionMode?.finish(); refresh() } }
+
+    private fun currentVideos(): List<Video> = adapter.videoList()
+    private fun selectedVideos(): List<Video> = currentVideos().filter { it.id in selected }
+    private fun allFolders(): List<File> =
+        folders.mapNotNull { f -> f.videos.firstOrNull()?.path?.let { File(it).parentFile } }
+
+    private fun toggle(v: Video) {
+        if (!selected.add(v.id)) selected.remove(v.id)
+        if (selected.isEmpty()) { actionMode?.finish(); return }
+        actionMode?.title = "${selected.size} selected"
+        actionMode?.invalidate()
+        adapter.notifyItemRangeChanged(0, adapter.itemCount, "sel")
+    }
+
+    private val modeCallback = object : ActionMode.Callback {
+        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+            mode.menuInflater.inflate(R.menu.selection, menu); return true
+        }
+
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
+            menu.findItem(R.id.s_rename).isVisible = selected.size == 1
+            return true
+        }
+
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+            val vids = selectedVideos()
+            when (item.itemId) {
+                R.id.s_all -> {
+                    currentVideos().forEach { selected.add(it.id) }
+                    mode.title = "${selected.size} selected"; mode.invalidate()
+                    adapter.notifyItemRangeChanged(0, adapter.itemCount, "sel")
+                }
+                R.id.s_move, R.id.s_copy -> if (ops.ensureAccess()) {
+                    val copy = item.itemId == R.id.s_copy
+                    ops.pickFolder(if (copy) "Copy to" else "Move to", allFolders()) { dest ->
+                        ops.moveOrCopy(vids, dest, copy)
+                    }
+                }
+                R.id.s_rename -> if (ops.ensureAccess()) vids.firstOrNull()?.let { ops.rename(it) }
+                R.id.s_delete -> if (ops.ensureAccess()) ops.delete(vids)
+            }
+            return true
+        }
+
+        override fun onDestroyActionMode(mode: ActionMode) {
+            actionMode = null
+            selected.clear()
+            adapter.notifyItemRangeChanged(0, adapter.itemCount, "sel")
+        }
+    }
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
@@ -56,6 +111,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (openFolderId != null) {
+                    actionMode?.finish()
                     openFolderId = null
                     render()
                 } else {
@@ -236,6 +292,12 @@ class MainActivity : AppCompatActivity() {
             return VideoVH(inf.inflate(layout, parent, false), viewType)
         }
 
+        override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
+            val r = rows[position]
+            if (payloads.isNotEmpty() && h is VideoVH && r is Row.V) h.bindSelection(r.v)
+            else onBindViewHolder(h, position)
+        }
+
         override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
             when (val r = rows[position]) {
                 is Row.F -> (h as FolderVH).bind(r.f)
@@ -264,9 +326,18 @@ class MainActivity : AppCompatActivity() {
         private val info = v.findViewById<TextView>(R.id.info)
         private val info2: TextView? = v.findViewById(R.id.info2)
 
+        private val check: View? = v.findViewById(R.id.check)
+        private val normalBg = v.background
+
         init {
             // rounded thumbnail corners
             v.findViewById<View>(R.id.thumbBox)?.clipToOutline = true
+        }
+
+        fun bindSelection(video: Video) {
+            val on = video.id in selected
+            check?.visibility = if (on) View.VISIBLE else View.GONE
+            if (on) itemView.setBackgroundColor(0x332196F3) else itemView.background = normalBg
         }
 
         fun bind(video: Video, position: Int) {
@@ -308,10 +379,19 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+            bindSelection(video)
             itemView.setOnClickListener {
+                if (actionMode != null) { toggle(video); return@setOnClickListener }
                 val list = adapter.videoList()
                 val idx = list.indexOfFirst { it.id == video.id }.coerceAtLeast(0)
                 play(list, idx)
+            }
+            itemView.setOnLongClickListener {
+                if (actionMode == null) {
+                    actionMode = startSupportActionMode(modeCallback)
+                }
+                toggle(video)
+                true
             }
         }
     }

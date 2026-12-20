@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:id="@+id/s_move" android:title="Move" app:showAsAction="always|withText" />
+    <item android:id="@+id/s_copy" android:title="Copy" app:showAsAction="ifRoom|withText" />
+    <item android:id="@+id/s_rename" android:title="Rename" app:showAsAction="never" />
+    <item android:id="@+id/s_delete" android:title="Delete" app:showAsAction="never" />
+    <item android:id="@+id/s_all" android:title="Select all" app:showAsAction="never" />
+</menu>

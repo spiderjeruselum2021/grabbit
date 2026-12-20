@@ -96,6 +96,14 @@ object Prefs {
         sp(ctx).edit().remove("p:$key").remove("l:$key").apply()
     }
 
+    fun movePos(ctx: Context, oldKey: String, newKey: String) {
+        val s = sp(ctx)
+        val p = s.getLong("p:$oldKey", -1L)
+        if (p < 0) return
+        val l = s.getLong("l:$oldKey", 0L)
+        s.edit().remove("p:$oldKey").remove("l:$oldKey").putLong("p:$newKey", p).putLong("l:$newKey", l).apply()
+    }
+
     fun getPos(ctx: Context, key: String): Long = sp(ctx).getLong("p:$key", 0L)
 
     /** 0..1000, or -1 if never played. */

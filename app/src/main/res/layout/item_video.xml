@@ -44,6 +44,15 @@
             android:progressTint="@color/accent"
             android:progressBackgroundTint="#66FFFFFF"
             android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/check"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="top|start"
+            android:layout_margin="5dp"
+            android:src="@drawable/ic_check_sel"
+            android:visibility="gone" />
     </FrameLayout>
 
     <LinearLayout

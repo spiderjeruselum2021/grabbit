@@ -7,6 +7,8 @@
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
         <item name="android:windowLightNavigationBar">@bool/light_bars</item>
+        <item name="windowActionModeOverlay">true</item>
+        <item name="actionModeBackground">@color/surface</item>
     </style>
     <style name="Theme.VPlayer.Player" parent="Theme.VPlayer">
         <item name="android:windowBackground">@android:color/black</item>
