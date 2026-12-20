@@ -284,6 +284,77 @@ class FileOps(private val act: AppCompatActivity, private val onDone: () -> Unit
             .show()
     }
 
+    fun renameFolder(dir: File, videos: List<Video>) {
+        val et = EditText(act).apply { setText(dir.name); setSingleLine(); selectAll() }
+        AlertDialog.Builder(act).setTitle("Rename folder").setView(et)
+            .setPositiveButton("Rename") { _, _ ->
+                val name = et.text.toString().trim().replace("/", "_")
+                if (name.isEmpty() || name == dir.name) return@setPositiveButton
+                val target = File(dir.parentFile, name)
+                if (target.exists()) { toast("A folder with that name already exists"); return@setPositiveButton }
+                act.lifecycleScope.launch {
+                    val good = withContext(Dispatchers.IO) { dir.renameTo(target) }
+                    if (!good) { toast("Couldn't rename folder"); return@launch }
+                    val scan = mutableListOf<String>()
+                    for (v in videos) {
+                        val old = v.path ?: continue
+                        val new = target.absolutePath + old.removePrefix(dir.absolutePath)
+                        Prefs.movePos(act, old, new)
+                        scan += old; scan += new
+                    }
+                    scanPaths(scan)
+                    toast("Folder renamed")
+                    onDone()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    fun deleteFolder(dir: File, videos: List<Video>) {
+        val total = dir.walkTopDown().count { it.isFile }
+        val others = (total - videos.size).coerceAtLeast(0)
+        val n = videos.size
+        AlertDialog.Builder(act)
+            .setTitle("Delete from \"${dir.name}\"?")
+            .setMessage(
+                "This folder (with its subfolders) holds $n video${if (n == 1) "" else "s"}" +
+                    (if (others > 0) " and $others other file${if (others == 1) "" else "s"}" else "") + ".\n\n" +
+                    "• Delete videos only: removes just the videos and keeps everything else.\n" +
+                    "• Delete whole folder: removes the folder and everything inside it.\n\n" +
+                    "Deleted files can't be recovered."
+            )
+            .setPositiveButton("Delete whole folder") { _, _ -> doDeleteFolder(dir, videos, whole = true) }
+            .setNeutralButton("Delete videos only") { _, _ -> doDeleteFolder(dir, videos, whole = false) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun doDeleteFolder(dir: File, videos: List<Video>, whole: Boolean) {
+        act.lifecycleScope.launch {
+            val scan = mutableListOf<String>()
+            val ok = withContext(Dispatchers.IO) {
+                if (whole) {
+                    val paths = dir.walkTopDown().filter { it.isFile }.map { it.absolutePath }.toList()
+                    val good = dir.deleteRecursively()
+                    scan += paths
+                    good
+                } else {
+                    var all = true
+                    for (v in videos) {
+                        val f = File(v.path ?: continue)
+                        if (f.delete()) scan += f.absolutePath else all = false
+                    }
+                    all
+                }
+            }
+            videos.forEach { v -> v.path?.let { Prefs.clearPos(act, it); Prefs.setWatched(act, it, false) } }
+            scanPaths(scan)
+            toast(if (ok) "Deleted" else "Some files couldn't be deleted")
+            onDone()
+        }
+    }
+
     private suspend fun scanPaths(paths: List<String>) {
         if (paths.isEmpty()) return
         withTimeoutOrNull(20_000) { suspendCancellableCoroutine<Unit> { cont ->

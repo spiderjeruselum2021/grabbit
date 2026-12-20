@@ -38,6 +38,28 @@ class MainActivity : AppCompatActivity() {
     private lateinit var b: ActivityMainBinding
     private var folders: List<Folder> = emptyList()
     private var openFolderId: String? = null
+    private var allVideos: List<Video> = emptyList()
+    private var treeDir: String? = null      // folder-tree mode: current directory (null = storage roots)
+
+    private fun storageRoots(): List<Pair<String, String>> {
+        val out = mutableListOf("Internal storage" to android.os.Environment.getExternalStorageDirectory().absolutePath)
+        getExternalFilesDirs(null).drop(1).filterNotNull().forEach {
+            out += "SD card" to it.absolutePath.substringBefore("/Android/")
+        }
+        return out.filter { (_, p) -> allVideos.any { v -> v.path?.startsWith("$p/") == true } }
+    }
+
+    /** Go up one level in tree mode. Returns false if already at the top. */
+    private fun treeUp(): Boolean {
+        val dir = treeDir ?: return false
+        val roots = storageRoots()
+        if (roots.any { it.second == dir }) {
+            if (roots.size <= 1) return false
+            treeDir = null; return true
+        }
+        treeDir = File(dir).parent
+        return true
+    }
     private val thumbs = LruCache<Long, Bitmap>(120)
     private val adapter = ListAdapter()
     private val selColor by lazy {
@@ -52,7 +74,7 @@ class MainActivity : AppCompatActivity() {
     private fun currentVideos(): List<Video> = adapter.videoList()
     private fun selectedVideos(): List<Video> = currentVideos().filter { it.id in selected }
     private fun allFolders(): List<File> =
-        folders.mapNotNull { f -> f.videos.firstOrNull()?.path?.let { File(it).parentFile } }
+        allVideos.mapNotNull { v -> v.path?.let { File(it).parentFile } }.distinctBy { it.absolutePath }
 
     private fun toggle(v: Video) {
         if (!selected.add(v.id)) selected.remove(v.id)
@@ -118,10 +140,14 @@ class MainActivity : AppCompatActivity() {
         b.list.adapter = adapter
         b.grant.setOnClickListener { askPermission() }
         openFolderId = savedInstanceState?.getString("folder")
+        treeDir = savedInstanceState?.getString("tree")
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (openFolderId != null) {
+                if (Prefs.folderMode == 1 && treeUp()) {
+                    actionMode?.finish()
+                    render()
+                } else if (Prefs.folderMode == 0 && openFolderId != null) {
                     actionMode?.finish()
                     openFolderId = null
                     render()
@@ -137,6 +163,7 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("folder", openFolderId)
+        outState.putString("tree", treeDir)
     }
 
     override fun onResume() {
@@ -172,6 +199,7 @@ class MainActivity : AppCompatActivity() {
         b.grant.visibility = View.GONE
         lifecycleScope.launch {
             val all = withContext(Dispatchers.IO) { VideoRepo.load(this@MainActivity) }
+            allVideos = all
             folders = all.groupBy { it.bucketId }
                 .map { (id, v) -> Folder(id, v.first().folder, v) }
                 .sortedBy { it.name.lowercase() }
@@ -186,18 +214,60 @@ class MainActivity : AppCompatActivity() {
         else -> v.sortedBy { it.name.lowercase() }
     }
 
-    private fun render() {
-        val folder = folders.firstOrNull { it.id == openFolderId }
-        if (openFolderId != null && folder == null) openFolderId = null
+    private fun setColumns(hasVideos: Boolean) {
         val glm = b.list.layoutManager as GridLayoutManager
         val gridCols = maxOf(2, (resources.configuration.screenWidthDp / 170))
-        glm.spanCount = if (folder != null && Prefs.viewMode == 2) gridCols else 1
-        b.list.setPadding(
-            if (glm.spanCount > 1) (6 * resources.displayMetrics.density).toInt() else 0,
-            b.list.paddingTop,
-            if (glm.spanCount > 1) (6 * resources.displayMetrics.density).toInt() else 0,
-            b.list.paddingBottom
-        )
+        glm.spanCount = if (hasVideos && Prefs.viewMode == 2) gridCols else 1
+        glm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int =
+                if (adapter.isFolder(position)) glm.spanCount else 1
+        }
+        val pad = if (glm.spanCount > 1) (6 * resources.displayMetrics.density).toInt() else 0
+        b.list.setPadding(pad, b.list.paddingTop, pad, b.list.paddingBottom)
+    }
+
+    private fun renderTree() {
+        val roots = storageRoots()
+        if (treeDir == null && roots.size == 1) treeDir = roots[0].second
+        val dir = treeDir
+        if (dir == null) {
+            supportActionBar?.title = "Storage"
+            supportActionBar?.subtitle = null
+            supportActionBar?.setDisplayHomeAsUpEnabled(false)
+            setColumns(false)
+            adapter.setRows(roots.map { (label, p) ->
+                Row.F(Folder(p, label, allVideos.filter { it.path?.startsWith("$p/") == true }))
+            })
+            b.empty.visibility = if (roots.isEmpty()) View.VISIBLE else View.GONE
+            b.empty.text = "No videos found on this device."
+            return
+        }
+        val under = allVideos.filter { it.path?.startsWith("$dir/") == true }
+        val subNames = under.mapNotNull {
+            val rel = it.path!!.removePrefix("$dir/")
+            if ('/' in rel) rel.substringBefore('/') else null
+        }.distinct().sortedBy { it.lowercase() }
+        val subFolders = subNames.map { n ->
+            Folder("$dir/$n", n, under.filter { it.path!!.startsWith("$dir/$n/") })
+        }
+        val direct = sortVideos(under.filter { File(it.path!!).parent == dir })
+        val rootLabel = roots.firstOrNull { it.second == dir }?.first
+        supportActionBar?.title = rootLabel ?: File(dir).name
+        supportActionBar?.subtitle = if (rootLabel != null) null
+            else dir.removePrefix(android.os.Environment.getExternalStorageDirectory().absolutePath)
+        supportActionBar?.setDisplayHomeAsUpEnabled(rootLabel == null || roots.size > 1)
+        setColumns(direct.isNotEmpty())
+        adapter.setRows(subFolders.map { Row.F(it) } + direct.map { Row.V(it) })
+        b.empty.visibility = if (subFolders.isEmpty() && direct.isEmpty()) View.VISIBLE else View.GONE
+        b.empty.text = "No videos here."
+    }
+
+    private fun render() {
+        if (Prefs.folderMode == 1) { renderTree(); return }
+        supportActionBar?.subtitle = null
+        val folder = folders.firstOrNull { it.id == openFolderId }
+        if (openFolderId != null && folder == null) openFolderId = null
+        setColumns(folder != null)
         if (folder == null) {
             supportActionBar?.title = "Folders"
             supportActionBar?.setDisplayHomeAsUpEnabled(false)
@@ -210,6 +280,25 @@ class MainActivity : AppCompatActivity() {
             adapter.setRows(sortVideos(folder.videos).map { Row.V(it) })
             b.empty.visibility = View.GONE
         }
+    }
+
+    /** Directory on disk for a folder row (tree rows use the path as id). */
+    private fun folderDir(f: Folder): File? =
+        if (f.id.startsWith("/")) File(f.id) else f.videos.firstOrNull()?.path?.let { File(it).parentFile }
+
+    private fun folderMenu(f: Folder) {
+        val dir = folderDir(f) ?: return
+        val isRoot = storageRoots().any { it.second == dir.absolutePath }
+        val opts = mutableListOf("Mark all as watched", "Mark all as not watched")
+        if (!isRoot) { opts += "Rename folder"; opts += "Delete…" }
+        AlertDialog.Builder(this).setTitle(f.name)
+            .setItems(opts.toTypedArray()) { _, w ->
+                when (w) {
+                    0, 1 -> { f.videos.forEach { Prefs.setWatched(this, it.key, w == 0) }; render() }
+                    2 -> if (ops.ensureAccess()) ops.renameFolder(dir, f.videos)
+                    3 -> if (ops.ensureAccess()) ops.deleteFolder(dir, f.videos)
+                }
+            }.show()
     }
 
     private fun play(list: List<Video>, index: Int) {
@@ -231,7 +320,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            android.R.id.home -> { openFolderId = null; render() }
+            android.R.id.home -> {
+                actionMode?.finish()
+                if (Prefs.folderMode == 1) treeUp() else openFolderId = null
+                render()
+            }
+            R.id.m_folders -> {
+                val names = arrayOf("All video folders (one list)", "Folder tree (browse folders and subfolders)")
+                AlertDialog.Builder(this).setTitle("Folder view")
+                    .setSingleChoiceItems(names, Prefs.folderMode) { d, w ->
+                        d.dismiss(); Prefs.setFolderMode(this, w)
+                        openFolderId = null; treeDir = null; render()
+                    }.show()
+            }
             R.id.m_refresh -> refresh()
             R.id.m_hw -> {
                 item.isChecked = !item.isChecked
@@ -324,6 +425,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun videoList(): List<Video> = rows.mapNotNull { (it as? Row.V)?.v }
+        fun isFolder(position: Int): Boolean = rows.getOrNull(position) is Row.F
     }
 
     inner class FolderVH(v: View) : RecyclerView.ViewHolder(v) {
@@ -334,7 +436,12 @@ class MainActivity : AppCompatActivity() {
             val newCount = f.videos.count { !Prefs.isWatched(this@MainActivity, it.key) }
             count.text = (if (f.videos.size == 1) "1 video" else "${f.videos.size} videos") +
                 if (newCount > 0) "  •  $newCount new" else ""
-            itemView.setOnClickListener { openFolderId = f.id; render(); b.list.scrollToPosition(0) }
+            itemView.setOnClickListener {
+                actionMode?.finish()
+                if (Prefs.folderMode == 1) treeDir = f.id else openFolderId = f.id
+                render(); b.list.scrollToPosition(0)
+            }
+            itemView.setOnLongClickListener { folderMenu(f); true }
         }
     }
 

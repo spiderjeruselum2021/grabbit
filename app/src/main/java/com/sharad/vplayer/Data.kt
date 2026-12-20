@@ -119,6 +119,7 @@ object Prefs {
     var hwDefault: Boolean = true
     var sort: Int = 0
     var viewMode: Int = 0   // 0 list, 1 details, 2 grid
+    var folderMode: Int = 0 // 0 all video folders (flat), 1 folder tree
 
     /** 0 = follow system, 1 = light, 2 = dark, 3 = black (AMOLED) */
     var theme: Int = 0
@@ -167,6 +168,7 @@ object Prefs {
         hwDefault = sp(ctx).getBoolean("hw", true)
         sort = sp(ctx).getInt("sort", 0)
         viewMode = sp(ctx).getInt("viewMode", 0).coerceIn(0, 2)
+        folderMode = sp(ctx).getInt("folderMode", 0).coerceIn(0, 1)
         theme = sp(ctx).getInt("theme", 0)
         accent = sp(ctx).getInt("accent", 0).coerceIn(0, ACCENTS.size - 1)
         val s = sp(ctx)
@@ -205,6 +207,10 @@ object Prefs {
 
     fun setHw(ctx: Context, v: Boolean) {
         hwDefault = v; sp(ctx).edit().putBoolean("hw", v).apply()
+    }
+
+    fun setFolderMode(ctx: Context, v: Int) {
+        folderMode = v; sp(ctx).edit().putInt("folderMode", v).apply()
     }
 
     fun setViewMode(ctx: Context, v: Int) {
