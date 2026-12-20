@@ -5,5 +5,7 @@
     <item android:id="@+id/s_copy" android:title="Copy" app:showAsAction="ifRoom|withText" />
     <item android:id="@+id/s_rename" android:title="Rename" app:showAsAction="never" />
     <item android:id="@+id/s_delete" android:title="Delete" app:showAsAction="never" />
+    <item android:id="@+id/s_watched" android:title="Mark as watched" app:showAsAction="never" />
+    <item android:id="@+id/s_unwatched" android:title="Mark as not watched" app:showAsAction="never" />
     <item android:id="@+id/s_all" android:title="Select all" app:showAsAction="never" />
 </menu>

@@ -41,10 +41,19 @@
             android:layout_height="3dp"
             android:layout_gravity="bottom"
             android:max="1000"
-            android:progressTint="@color/accent"
+            android:progressTint="?attr/colorPrimary"
             android:progressBackgroundTint="#66FFFFFF"
             android:visibility="gone" />
 
+        <View
+            android:id="@+id/newDot"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="6dp"
+            android:background="@drawable/bg_new_dot"
+            android:contentDescription="Not watched yet"
+            android:visibility="gone" />
         <ImageView
             android:id="@+id/check"
             android:layout_width="24dp"

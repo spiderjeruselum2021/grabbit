@@ -2,13 +2,16 @@
     <style name="Theme.VPlayer" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
         <item name="colorSecondary">@color/accent</item>
-        <item name="android:windowBackground">@color/bg</item>
-        <item name="android:statusBarColor">@color/surface</item>
-        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="appBg">@color/bg</item>
+        <item name="appSurface">@color/surface</item>
+        <item name="android:windowBackground">?attr/appBg</item>
+        <item name="android:statusBarColor">?attr/appSurface</item>
+        <item name="android:navigationBarColor">?attr/appBg</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
         <item name="android:windowLightNavigationBar">@bool/light_bars</item>
         <item name="windowActionModeOverlay">true</item>
-        <item name="actionModeBackground">@color/surface</item>
+        <item name="actionModeBackground">?attr/appSurface</item>
     </style>
     <style name="Theme.VPlayer.Player" parent="Theme.VPlayer">
         <item name="android:windowBackground">@android:color/black</item>
@@ -19,4 +22,25 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
+
+    <!-- Pure black (AMOLED) overlay, applied on top of dark mode -->
+    <style name="Overlay.Black" parent="">
+        <item name="appBg">#FF000000</item>
+        <item name="appSurface">#FF0B0B0B</item>
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:statusBarColor">#FF0B0B0B</item>
+        <item name="android:navigationBarColor">#FF000000</item>
+        <item name="colorSurface">#FF0B0B0B</item>
+        <item name="android:colorBackground">#FF000000</item>
+    </style>
+
+    <!-- Accent colour overlays -->
+    <style name="Accent.Blue" parent=""><item name="colorPrimary">#FF1E88E5</item><item name="colorSecondary">#FF1E88E5</item><item name="colorAccent">#FF1E88E5</item></style>
+    <style name="Accent.Teal" parent=""><item name="colorPrimary">#FF00A693</item><item name="colorSecondary">#FF00A693</item><item name="colorAccent">#FF00A693</item></style>
+    <style name="Accent.Green" parent=""><item name="colorPrimary">#FF43A047</item><item name="colorSecondary">#FF43A047</item><item name="colorAccent">#FF43A047</item></style>
+    <style name="Accent.Orange" parent=""><item name="colorPrimary">#FFF57C00</item><item name="colorSecondary">#FFF57C00</item><item name="colorAccent">#FFF57C00</item></style>
+    <style name="Accent.Red" parent=""><item name="colorPrimary">#FFE53935</item><item name="colorSecondary">#FFE53935</item><item name="colorAccent">#FFE53935</item></style>
+    <style name="Accent.Pink" parent=""><item name="colorPrimary">#FFD81B60</item><item name="colorSecondary">#FFD81B60</item><item name="colorAccent">#FFD81B60</item></style>
+    <style name="Accent.Purple" parent=""><item name="colorPrimary">#FF8E24AA</item><item name="colorSecondary">#FF8E24AA</item><item name="colorAccent">#FF8E24AA</item></style>
+    <style name="Accent.Indigo" parent=""><item name="colorPrimary">#FF5C6BC0</item><item name="colorSecondary">#FF5C6BC0</item><item name="colorAccent">#FF5C6BC0</item></style>
 </resources>

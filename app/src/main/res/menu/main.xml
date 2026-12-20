@@ -5,6 +5,7 @@
     <item android:id="@+id/m_view" android:title="View as…" app:showAsAction="never" />
     <item android:id="@+id/m_sort" android:title="Sort by…" app:showAsAction="never" />
     <item android:id="@+id/m_theme" android:title="Theme…" app:showAsAction="never" />
+    <item android:id="@+id/m_accent" android:title="Accent colour…" app:showAsAction="never" />
     <item android:id="@+id/m_hw" android:title="Hardware decoding by default" android:checkable="true" app:showAsAction="never" />
     <item android:id="@+id/m_refresh" android:title="Refresh" app:showAsAction="never" />
 </menu>

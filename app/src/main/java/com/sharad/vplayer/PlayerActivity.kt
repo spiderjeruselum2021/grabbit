@@ -121,6 +121,8 @@ class PlayerActivity : AppCompatActivity() {
     // ---------------- lifecycle ----------------
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Prefs.init(this)
+        Prefs.styleActivity(this)
         super.onCreate(savedInstanceState)
         b = ActivityPlayerBinding.inflate(layoutInflater)
         setContentView(b.root)
@@ -310,6 +312,7 @@ class PlayerActivity : AppCompatActivity() {
         media.release()
 
         b.title.text = item.name
+        Prefs.setWatched(this, item.key, true)
         abA = -1L; abB = -1L
         b.seek.progress = 0
         b.cur.text = fmtTime(0)

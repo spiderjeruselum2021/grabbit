@@ -40,6 +40,11 @@ class MainActivity : AppCompatActivity() {
     private var openFolderId: String? = null
     private val thumbs = LruCache<Long, Bitmap>(120)
     private val adapter = ListAdapter()
+    private val selColor by lazy {
+        val tv = android.util.TypedValue()
+        theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, tv, true)
+        (tv.data and 0x00FFFFFF) or 0x33000000
+    }
     private val selected = LinkedHashSet<Long>()
     private var actionMode: ActionMode? = null
     private val ops by lazy { FileOps(this) { actionMode?.finish(); refresh() } }
@@ -81,6 +86,11 @@ class MainActivity : AppCompatActivity() {
                         ops.moveOrCopy(vids, dest, copy)
                     }
                 }
+                R.id.s_watched, R.id.s_unwatched -> {
+                    val w = item.itemId == R.id.s_watched
+                    vids.forEach { Prefs.setWatched(this@MainActivity, it.key, w) }
+                    mode.finish(); render()
+                }
                 R.id.s_rename -> if (ops.ensureAccess()) vids.firstOrNull()?.let { ops.rename(it) }
                 R.id.s_delete -> if (ops.ensureAccess()) ops.delete(vids)
             }
@@ -98,8 +108,9 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         Prefs.init(this)
+        Prefs.styleActivity(this)
+        super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
         setSupportActionBar(b.toolbar)
@@ -227,10 +238,17 @@ class MainActivity : AppCompatActivity() {
                 Prefs.setHw(this, item.isChecked)
             }
             R.id.m_theme -> {
-                val names = arrayOf("System default", "Light", "Dark")
+                val names = arrayOf("System default", "Light", "Dark", "Black (AMOLED)")
                 AlertDialog.Builder(this).setTitle("Theme")
                     .setSingleChoiceItems(names, Prefs.theme) { d, w ->
-                        d.dismiss(); Prefs.setTheme(this, w)
+                        d.dismiss(); Prefs.setTheme(this, w); recreate()
+                    }.show()
+            }
+            R.id.m_accent -> {
+                val names = Prefs.ACCENTS.map { it.first }.toTypedArray()
+                AlertDialog.Builder(this).setTitle("Accent colour")
+                    .setSingleChoiceItems(names, Prefs.accent) { d, w ->
+                        d.dismiss(); Prefs.setAccent(this, w); recreate()
                     }.show()
             }
             R.id.m_view -> {
@@ -313,7 +331,9 @@ class MainActivity : AppCompatActivity() {
         private val count = v.findViewById<TextView>(R.id.count)
         fun bind(f: Folder) {
             name.text = f.name
-            count.text = if (f.videos.size == 1) "1 video" else "${f.videos.size} videos"
+            val newCount = f.videos.count { !Prefs.isWatched(this@MainActivity, it.key) }
+            count.text = (if (f.videos.size == 1) "1 video" else "${f.videos.size} videos") +
+                if (newCount > 0) "  •  $newCount new" else ""
             itemView.setOnClickListener { openFolderId = f.id; render(); b.list.scrollToPosition(0) }
         }
     }
@@ -327,6 +347,7 @@ class MainActivity : AppCompatActivity() {
         private val info2: TextView? = v.findViewById(R.id.info2)
 
         private val check: View? = v.findViewById(R.id.check)
+        private val newDot: View? = v.findViewById(R.id.newDot)
         private val normalBg = v.background
 
         init {
@@ -337,7 +358,7 @@ class MainActivity : AppCompatActivity() {
         fun bindSelection(video: Video) {
             val on = video.id in selected
             check?.visibility = if (on) View.VISIBLE else View.GONE
-            if (on) itemView.setBackgroundColor(0x332196F3) else itemView.background = normalBg
+            if (on) itemView.setBackgroundColor(selColor) else itemView.background = normalBg
         }
 
         fun bind(video: Video, position: Int) {
@@ -359,6 +380,7 @@ class MainActivity : AppCompatActivity() {
             val p = Prefs.progress(this@MainActivity, video.key, video.duration)
             prog.visibility = if (p >= 0) View.VISIBLE else View.GONE
             if (p >= 0) prog.progress = p
+            newDot?.visibility = if (p < 0 && !Prefs.isWatched(this@MainActivity, video.key)) View.VISIBLE else View.GONE
             name.alpha = if (p >= 0) 0.75f else 1f
 
             thumb.tag = video.id

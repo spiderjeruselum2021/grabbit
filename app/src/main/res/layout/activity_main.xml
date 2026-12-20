@@ -10,7 +10,7 @@
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
-        android:background="@color/surface"
+        android:background="?attr/appSurface"
         app:titleTextColor="@color/text" />
 
     <FrameLayout

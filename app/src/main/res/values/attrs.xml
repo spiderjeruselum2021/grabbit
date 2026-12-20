@@ -1,0 +1,4 @@
+<resources>
+    <attr name="appBg" format="color" />
+    <attr name="appSurface" format="color" />
+</resources>

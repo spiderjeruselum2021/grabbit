@@ -98,6 +98,7 @@ object Prefs {
 
     fun movePos(ctx: Context, oldKey: String, newKey: String) {
         val s = sp(ctx)
+        if (s.getBoolean("w:$oldKey", false)) s.edit().remove("w:$oldKey").putBoolean("w:$newKey", true).apply()
         val p = s.getLong("p:$oldKey", -1L)
         if (p < 0) return
         val l = s.getLong("l:$oldKey", 0L)
@@ -119,17 +120,42 @@ object Prefs {
     var sort: Int = 0
     var viewMode: Int = 0   // 0 list, 1 details, 2 grid
 
-    /** 0 = follow system, 1 = light, 2 = dark */
+    /** 0 = follow system, 1 = light, 2 = dark, 3 = black (AMOLED) */
     var theme: Int = 0
 
     fun applyTheme() {
         AppCompatDelegate.setDefaultNightMode(
             when (theme) {
                 1 -> AppCompatDelegate.MODE_NIGHT_NO
-                2 -> AppCompatDelegate.MODE_NIGHT_YES
+                2, 3 -> AppCompatDelegate.MODE_NIGHT_YES
                 else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
             }
         )
+    }
+
+    var accent: Int = 0
+    val ACCENTS = arrayOf(
+        "Blue" to R.style.Accent_Blue, "Teal" to R.style.Accent_Teal, "Green" to R.style.Accent_Green,
+        "Orange" to R.style.Accent_Orange, "Red" to R.style.Accent_Red, "Pink" to R.style.Accent_Pink,
+        "Purple" to R.style.Accent_Purple, "Indigo" to R.style.Accent_Indigo,
+    )
+
+    fun setAccent(ctx: Context, v: Int) {
+        accent = v; sp(ctx).edit().putInt("accent", v).apply()
+    }
+
+    /** Call in Activity.onCreate before super.onCreate. */
+    fun styleActivity(a: android.app.Activity) {
+        a.theme.applyStyle(ACCENTS[accent].second, true)
+        if (theme == 3) a.theme.applyStyle(R.style.Overlay_Black, true)
+    }
+
+    fun isWatched(ctx: Context, key: String): Boolean = sp(ctx).getBoolean("w:$key", false)
+
+    fun setWatched(ctx: Context, key: String, v: Boolean) {
+        val e = sp(ctx).edit()
+        if (v) e.putBoolean("w:$key", true) else e.remove("w:$key").remove("p:$key").remove("l:$key")
+        e.apply()
     }
 
     fun setTheme(ctx: Context, v: Int) {
@@ -142,6 +168,7 @@ object Prefs {
         sort = sp(ctx).getInt("sort", 0)
         viewMode = sp(ctx).getInt("viewMode", 0).coerceIn(0, 2)
         theme = sp(ctx).getInt("theme", 0)
+        accent = sp(ctx).getInt("accent", 0).coerceIn(0, ACCENTS.size - 1)
         val s = sp(ctx)
         seekStep = s.getInt("seekStep", 10)
         hold2x = s.getBoolean("hold2x", true)
