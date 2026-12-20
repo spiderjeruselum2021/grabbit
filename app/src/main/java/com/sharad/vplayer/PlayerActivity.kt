@@ -19,6 +19,8 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.util.Rational
 import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
+import android.view.accessibility.AccessibilityManager
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -49,7 +51,6 @@ class PlayerActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_INDEX = "index"
         const val EXTRA_FROM_LIST = "from_list"
-        private const val HIDE_DELAY = 3500L
     }
 
     private lateinit var b: ActivityPlayerBinding
@@ -61,7 +62,14 @@ class PlayerActivity : AppCompatActivity() {
     private var index = 0
     private var hw = true
     private var speed = 1.0f
-    private var loop = false
+    private var abA = -1L
+    private var abB = -1L
+    private var holding2x = false
+    private var sleepAtEnd = false
+    private var sleepUntil = 0L
+    private val sleepRunnable = Runnable {
+        pause(); sleepUntil = 0L; toast("Sleep timer: paused")
+    }
     private var resumeAt = -1L
     private var started = false
     private val extraSubs = HashMap<Int, MutableList<File>>()
@@ -130,8 +138,7 @@ class PlayerActivity : AppCompatActivity() {
             insets
         }
 
-        libVLC = LibVLC(this, arrayListOf("--audio-time-stretch"))
-        player = MediaPlayer(libVLC).also { it.setEventListener(MediaPlayer.EventListener { e -> onVlcEvent(e) }) }
+        createVlc()
 
         b.root.addOnLayoutChangeListener { _, l, t, r, bt, ol, ot, or_, ob ->
             if (r - l != or_ - ol || bt - t != ob - ot) b.root.post { applyScale() }
@@ -216,6 +223,44 @@ class PlayerActivity : AppCompatActivity() {
 
     // ---------------- playback ----------------
 
+    private fun vlcOptions(): ArrayList<String> {
+        val color = Prefs.SUB_COLORS[Prefs.subColor].second
+        val o = arrayListOf(
+            "--audio-time-stretch",
+            "--freetype-rel-fontsize=" + Prefs.SUB_SIZES[Prefs.subSize].second,
+            "--freetype-color=$color",
+            "--freetype-bold",
+            "--freetype-outline-thickness=4",
+        )
+        if (Prefs.subBg) {
+            o += "--freetype-background-opacity=170"
+            o += "--freetype-background-color=0"
+        } else {
+            o += "--freetype-background-opacity=0"
+        }
+        return o
+    }
+
+    private fun createVlc() {
+        libVLC = LibVLC(this, vlcOptions())
+        player = MediaPlayer(libVLC).also { it.setEventListener(MediaPlayer.EventListener { e -> onVlcEvent(e) }) }
+    }
+
+    /** Subtitle style options are set when VLC starts, so restart it in place. */
+    private fun restartVlc() {
+        val p = player ?: return
+        val t = p.time
+        savePosition()
+        p.stop()
+        p.detachViews()
+        p.release()
+        libVLC?.release()
+        closePfd()
+        createVlc()
+        player?.attachViews(b.videoLayout, null, true, true)
+        load(index, if (t > 0) t else -1L)
+    }
+
     private fun closePfd() {
         try {
             pfd?.close()
@@ -265,6 +310,7 @@ class PlayerActivity : AppCompatActivity() {
         media.release()
 
         b.title.text = item.name
+        abA = -1L; abB = -1L
         b.seek.progress = 0
         b.cur.text = fmtTime(0)
         b.btnPrev.alpha = if (i > 0) 1f else 0.35f
@@ -295,6 +341,7 @@ class PlayerActivity : AppCompatActivity() {
                 b.total.text = fmtTime(e.lengthChanged)
             }
             MediaPlayer.Event.TimeChanged -> {
+                if (abA >= 0 && abB > abA && e.timeChanged >= abB) p.setTime(abA)
                 if (!userSeeking) {
                     b.seek.progress = e.timeChanged.toInt()
                     b.cur.text = fmtTime(e.timeChanged)
@@ -308,10 +355,19 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun onEnded() {
         items.getOrNull(index)?.let { Prefs.clearPos(this, it.key) }
-        when {
-            loop -> load(index, 0)
-            index < items.size - 1 -> load(index + 1, 0)
-            else -> finish()
+        if (sleepAtEnd) {
+            sleepAtEnd = false
+            toast("Sleep timer: stopped at end of video")
+            finish(); return
+        }
+        when (Prefs.repeatMode) {
+            1 -> load(index, 0)
+            2 -> load(if (index < items.size - 1) index + 1 else 0, 0)
+            3 -> {
+                val next = if (items.size > 1) (items.indices - index).random() else index
+                load(next, 0)
+            }
+            else -> if (index < items.size - 1) load(index + 1, 0) else finish()
         }
     }
 
@@ -336,6 +392,20 @@ class PlayerActivity : AppCompatActivity() {
     private fun pause() {
         player?.pause()
         updatePlayIcon()
+    }
+
+    private fun updateRepeatIcon() {
+        val m = Prefs.repeatMode
+        b.btnRepeat.setImageResource(
+            when (m) { 1 -> R.drawable.ic_repeat_one; 3 -> R.drawable.ic_shuffle; else -> R.drawable.ic_repeat }
+        )
+        b.btnRepeat.alpha = if (m == 0) 0.45f else 1f
+        b.btnRepeat.contentDescription =
+            "Repeat mode: " + arrayOf("off", "this video", "folder", "shuffle")[m]
+    }
+
+    private fun buzz() {
+        if (Prefs.haptics) b.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
     }
 
     private fun updateHwBadge() {
@@ -381,7 +451,15 @@ class PlayerActivity : AppCompatActivity() {
         b.btnPlay.setOnClickListener { togglePlay() }
         b.btnPrev.setOnClickListener { if (index > 0) { savePosition(); load(index - 1) } }
         b.btnNext.setOnClickListener { if (index < items.size - 1) { savePosition(); load(index + 1) } }
-        b.btnLock.setOnClickListener { setLocked(true) }
+        b.btnLock.setOnClickListener { setLocked(true); buzz() }
+        b.btnRepeat.setOnClickListener {
+            Prefs.repeatMode = (Prefs.repeatMode + 1) % 4
+            Prefs.saveSettings(this)
+            updateRepeatIcon()
+            indicate(arrayOf("Repeat off", "Repeat this video", "Repeat folder", "Shuffle")[Prefs.repeatMode])
+            scheduleHide()
+        }
+        updateRepeatIcon()
         b.btnUnlock.setOnClickListener { setLocked(false) }
         b.btnAspect.setOnClickListener {
             scaleIdx = (scaleIdx + 1) % scales.size
@@ -443,7 +521,9 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun scheduleHide() {
         handler.removeCallbacks(hideRunnable)
-        if (controlsShown) handler.postDelayed(hideRunnable, HIDE_DELAY)
+        val delay = Prefs.HIDE_DELAYS[Prefs.hideDelay].second
+        val a11y = (getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager).isTouchExplorationEnabled
+        if (controlsShown && delay > 0 && !a11y) handler.postDelayed(hideRunnable, delay)
     }
 
     private fun setLocked(l: Boolean) {
@@ -620,13 +700,21 @@ class PlayerActivity : AppCompatActivity() {
     private fun moreMenu(anchor: View) {
         val m = PopupMenu(this, anchor)
         m.menu.add(0, 1, 0, "Playback speed (${speed}x)")
-        m.menu.add(0, 2, 0, if (loop) "Repeat: on" else "Repeat: off")
+        m.menu.add(0, 2, 0, when {
+            abA < 0 -> "A-B repeat: set start (A)"
+            abB < 0 -> "A-B repeat: set end (B)"
+            else -> "A-B repeat: clear"
+        })
+        m.menu.add(0, 5, 0, if (sleepUntil > 0 || sleepAtEnd) "Sleep timer (on)" else "Sleep timer")
+        m.menu.add(0, 6, 0, "Player settings")
         m.menu.add(0, 3, 0, "Picture-in-picture")
         m.menu.add(0, 4, 0, "Video scale: ${scales[scaleIdx].label}")
         m.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> speedDialog()
-                2 -> { loop = !loop; indicate(if (loop) "Repeat on" else "Repeat off") }
+                2 -> abRepeat()
+                5 -> sleepDialog()
+                6 -> settingsDialog()
                 3 -> enterPip()
                 4 -> {
                     AlertDialog.Builder(this).setTitle("Video scale")
@@ -639,6 +727,77 @@ class PlayerActivity : AppCompatActivity() {
         }
         m.show()
         handler.removeCallbacks(hideRunnable)
+    }
+
+    private fun abRepeat() {
+        val t = player?.time ?: return
+        when {
+            abA < 0 -> { abA = t; indicate("A set at ${fmtTime(t)}") }
+            abB < 0 -> {
+                if (t <= abA + 500) { toast("B must be after A"); return }
+                abB = t; player?.setTime(abA); indicate("Looping ${fmtTime(abA)} – ${fmtTime(abB)}")
+            }
+            else -> { abA = -1L; abB = -1L; indicate("A-B repeat off") }
+        }
+    }
+
+    private fun sleepDialog() {
+        val opts = arrayOf("Off", "15 minutes", "30 minutes", "45 minutes", "1 hour", "1.5 hours", "End of this video")
+        val mins = intArrayOf(0, 15, 30, 45, 60, 90)
+        AlertDialog.Builder(this).setTitle("Sleep timer")
+            .setItems(opts) { _, w ->
+                handler.removeCallbacks(sleepRunnable)
+                sleepUntil = 0L; sleepAtEnd = false
+                when {
+                    w == 0 -> indicate("Sleep timer off")
+                    w == opts.size - 1 -> { sleepAtEnd = true; indicate("Stops at end of video") }
+                    else -> {
+                        val ms = mins[w] * 60_000L
+                        sleepUntil = System.currentTimeMillis() + ms
+                        handler.postDelayed(sleepRunnable, ms)
+                        indicate("Pausing in ${opts[w]}")
+                    }
+                }
+            }.show()
+    }
+
+    private fun settingsDialog() {
+        val subtitleRestart = { restartVlc() }
+        val items = arrayOf(
+            "Double-tap skip: ${Prefs.seekStep} s",
+            "Hold for 2x speed: " + if (Prefs.hold2x) "on" else "off",
+            "Subtitle size: " + Prefs.SUB_SIZES[Prefs.subSize].first,
+            "Subtitle colour: " + Prefs.SUB_COLORS[Prefs.subColor].first,
+            "Subtitle background box: " + if (Prefs.subBg) "on" else "off",
+            "Hide controls after: " + Prefs.HIDE_DELAYS[Prefs.hideDelay].first,
+            "Vibrate on gestures: " + if (Prefs.haptics) "on" else "off",
+        )
+        fun pick(title: String, names: Array<String>, cur: Int, set: (Int) -> Unit) {
+            AlertDialog.Builder(this).setTitle(title)
+                .setSingleChoiceItems(names, cur) { d, w -> d.dismiss(); set(w); Prefs.saveSettings(this); settingsDialog() }
+                .show()
+        }
+        AlertDialog.Builder(this).setTitle("Player settings")
+            .setItems(items) { _, w ->
+                when (w) {
+                    0 -> pick("Double-tap skip", Prefs.SEEK_STEPS.map { "$it seconds" }.toTypedArray(),
+                        Prefs.SEEK_STEPS.indexOf(Prefs.seekStep)) { Prefs.seekStep = Prefs.SEEK_STEPS[it] }
+                    1 -> { Prefs.hold2x = !Prefs.hold2x; Prefs.saveSettings(this); settingsDialog() }
+                    2 -> pick("Subtitle size", Prefs.SUB_SIZES.map { it.first }.toTypedArray(), Prefs.subSize) {
+                        Prefs.subSize = it; subtitleRestart()
+                    }
+                    3 -> pick("Subtitle colour", Prefs.SUB_COLORS.map { it.first }.toTypedArray(), Prefs.subColor) {
+                        Prefs.subColor = it; subtitleRestart()
+                    }
+                    4 -> { Prefs.subBg = !Prefs.subBg; Prefs.saveSettings(this); subtitleRestart(); settingsDialog() }
+                    5 -> pick("Hide controls after", Prefs.HIDE_DELAYS.map { it.first }.toTypedArray(), Prefs.hideDelay) {
+                        Prefs.hideDelay = it; scheduleHide()
+                    }
+                    6 -> { Prefs.haptics = !Prefs.haptics; Prefs.saveSettings(this); settingsDialog() }
+                }
+            }
+            .setPositiveButton("Close", null)
+            .show()
     }
 
     private fun speedDialog() {
@@ -693,23 +852,40 @@ class PlayerActivity : AppCompatActivity() {
         val edge = 48 * density
 
         val gd = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean = true
+            override fun onDown(e: MotionEvent): Boolean {
+                // Extra taps on the same side keep skipping (tap-tap-tap = 30 s), like MX.
+                if (!locked && System.currentTimeMillis() < seekWindowUntil && sideOf(e.x) == seekSide) {
+                    seekStep(e)
+                }
+                return true
+            }
 
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (System.currentTimeMillis() < seekWindowUntil) return true
                 if (locked) flashUnlock() else showControls(!controlsShown)
                 return true
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 if (locked) return true
-                val w = b.touch.width
-                val p = player ?: return true
-                when {
-                    e.x < w / 3f -> { seekTo(p.time - 10_000); indicate("« 10s") }
-                    e.x > w * 2 / 3f -> { seekTo(p.time + 10_000); indicate("10s »") }
-                    else -> togglePlay()
+                val side = sideOf(e.x)
+                if (side == 0) {
+                    togglePlay(); buzz()
+                } else {
+                    if (System.currentTimeMillis() >= seekWindowUntil || side != seekSide) seekAccum = 0
+                    seekStep(e)
                 }
                 return true
+            }
+
+            override fun onLongPress(e: MotionEvent) {
+                val p = player ?: return
+                if (locked || !Prefs.hold2x || !p.isPlaying || pinching || mode != Mode.NONE) return
+                holding2x = true
+                p.setRate(speed * 2f)
+                b.speedBadge.text = "${speed * 2f}x  ▶▶"
+                b.speedBadge.visibility = View.VISIBLE
+                buzz()
             }
 
             override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
@@ -790,6 +966,11 @@ class PlayerActivity : AppCompatActivity() {
             sd.onTouchEvent(ev)
             gd.onTouchEvent(ev)
             if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                if (holding2x) {
+                    holding2x = false
+                    player?.setRate(speed)
+                    b.speedBadge.visibility = View.GONE
+                }
                 if (mode == Mode.SEEK) {
                     seekTo(seekTarget)
                     handler.postDelayed(hideIndicator, 500)
@@ -802,6 +983,44 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private var pinching = false
+    private var seekSide = 0
+    private var seekAccum = 0
+    private var seekWindowUntil = 0L
+    private var lastSeekDown = -1L
+    private val hideSeekBubbles = Runnable {
+        b.seekLeft.visibility = View.GONE; b.seekRight.visibility = View.GONE; seekAccum = 0
+    }
+
+    /** -1 = left third, 1 = right third, 0 = middle */
+    private fun sideOf(x: Float): Int {
+        val w = b.touch.width
+        return when {
+            x < w / 3f -> -1
+            x > w * 2 / 3f -> 1
+            else -> 0
+        }
+    }
+
+    private fun seekStep(e: MotionEvent) {
+        if (e.downTime == lastSeekDown) return   // same tap reported twice
+        lastSeekDown = e.downTime
+        val p = player ?: return
+        val side = sideOf(e.x)
+        if (side == 0) return
+        seekSide = side
+        seekAccum += Prefs.seekStep
+        seekTo(p.time + side * Prefs.seekStep * 1000L)
+        seekWindowUntil = System.currentTimeMillis() + 700
+        val bubble = if (side < 0) b.seekLeft else b.seekRight
+        val other = if (side < 0) b.seekRight else b.seekLeft
+        other.visibility = View.GONE
+        bubble.text = if (side < 0) "«  ${seekAccum}s" else "${seekAccum}s  »"
+        bubble.visibility = View.VISIBLE
+        bubble.announceForAccessibility(if (side < 0) "Back $seekAccum seconds" else "Forward $seekAccum seconds")
+        handler.removeCallbacks(hideSeekBubbles)
+        handler.postDelayed(hideSeekBubbles, 800)
+        buzz()
+    }
 
     private fun currentSystemBrightness(): Float = try {
         android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f

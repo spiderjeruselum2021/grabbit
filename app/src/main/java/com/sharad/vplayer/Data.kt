@@ -132,6 +132,38 @@ object Prefs {
         hwDefault = sp(ctx).getBoolean("hw", true)
         sort = sp(ctx).getInt("sort", 0)
         theme = sp(ctx).getInt("theme", 0)
+        val s = sp(ctx)
+        seekStep = s.getInt("seekStep", 10)
+        hold2x = s.getBoolean("hold2x", true)
+        haptics = s.getBoolean("haptics", true)
+        subSize = s.getInt("subSize", 1).coerceIn(0, SUB_SIZES.size - 1)
+        subColor = s.getInt("subColor", 0).coerceIn(0, SUB_COLORS.size - 1)
+        subBg = s.getBoolean("subBg", false)
+        hideDelay = s.getInt("hideDelay", 1).coerceIn(0, HIDE_DELAYS.size - 1)
+        repeatMode = s.getInt("repeatMode", 0).coerceIn(0, 3)
+    }
+
+    // ---- player settings ----
+    var seekStep = 10          // seconds per double-tap
+    var hold2x = true          // press and hold for 2x speed
+    var haptics = true         // vibrate on gestures
+    var subSize = 1            // index into SUB_SIZES
+    var subColor = 0           // index into SUB_COLORS
+    var subBg = false          // dark box behind subtitles
+    var hideDelay = 1          // index into HIDE_DELAYS
+    var repeatMode = 0         // 0 off, 1 one, 2 folder, 3 shuffle
+
+    val SEEK_STEPS = intArrayOf(5, 10, 15, 20, 30)
+    val SUB_SIZES = arrayOf("Small" to 20, "Normal" to 16, "Large" to 12, "Extra large" to 9, "Huge" to 6)
+    val SUB_COLORS = arrayOf("White" to 0xFFFFFF, "Yellow" to 0xFFE000, "Cyan" to 0x00E5FF, "Green" to 0x7CFC00)
+    val HIDE_DELAYS = arrayOf("2.5 seconds" to 2500L, "4 seconds" to 4000L, "7 seconds" to 7000L, "Never" to 0L)
+
+    fun saveSettings(ctx: Context) {
+        sp(ctx).edit()
+            .putInt("seekStep", seekStep).putBoolean("hold2x", hold2x).putBoolean("haptics", haptics)
+            .putInt("subSize", subSize).putInt("subColor", subColor).putBoolean("subBg", subBg)
+            .putInt("hideDelay", hideDelay).putInt("repeatMode", repeatMode)
+            .apply()
     }
 
     fun setHw(ctx: Context, v: Boolean) {

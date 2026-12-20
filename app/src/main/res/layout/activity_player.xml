@@ -31,6 +31,55 @@
         android:textStyle="bold"
         android:visibility="gone" />
 
+    <TextView
+        android:id="@+id/seekLeft"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="start|center_vertical"
+        android:layout_marginStart="56dp"
+        android:background="@drawable/bg_pill"
+        android:paddingStart="18dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="10dp"
+        android:textColor="#FFFFFFFF"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/seekRight"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end|center_vertical"
+        android:layout_marginEnd="56dp"
+        android:background="@drawable/bg_pill"
+        android:paddingStart="18dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="10dp"
+        android:textColor="#FFFFFFFF"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/speedBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="24dp"
+        android:background="@drawable/bg_pill"
+        android:paddingStart="16dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="6dp"
+        android:text="2x  ▶▶"
+        android:textColor="#FFFFFFFF"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <FrameLayout
         android:id="@+id/controls"
         android:layout_width="match_parent"
@@ -51,6 +100,7 @@
 
             <ImageButton
                 android:id="@+id/btnBack"
+                    android:contentDescription="Back"
                 style="@style/PlayerBtn"
                 android:src="@drawable/ic_back" />
 
@@ -67,6 +117,7 @@
 
             <TextView
                 android:id="@+id/btnHw"
+                android:contentDescription="Switch hardware or software decoder"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
@@ -83,16 +134,19 @@
 
             <ImageButton
                 android:id="@+id/btnAudio"
+                    android:contentDescription="Audio track"
                 style="@style/PlayerBtn"
                 android:src="@drawable/ic_audio" />
 
             <ImageButton
                 android:id="@+id/btnSub"
+                    android:contentDescription="Subtitles"
                 style="@style/PlayerBtn"
                 android:src="@drawable/ic_subtitle" />
 
             <ImageButton
                 android:id="@+id/btnMore"
+                    android:contentDescription="More options"
                 style="@style/PlayerBtn"
                 android:src="@drawable/ic_more" />
         </LinearLayout>
@@ -142,8 +196,15 @@
 
                 <ImageButton
                     android:id="@+id/btnLock"
+                    android:contentDescription="Lock screen"
                     style="@style/PlayerBtn"
                     android:src="@drawable/ic_lock_open" />
+
+                <ImageButton
+                    android:id="@+id/btnRepeat"
+                    android:contentDescription="Repeat mode"
+                    style="@style/PlayerBtn"
+                    android:src="@drawable/ic_repeat" />
 
                 <View
                     android:layout_width="0dp"
@@ -152,11 +213,13 @@
 
                 <ImageButton
                     android:id="@+id/btnPrev"
+                    android:contentDescription="Previous video"
                     style="@style/PlayerBtn"
                     android:src="@drawable/ic_prev" />
 
                 <ImageButton
                     android:id="@+id/btnPlay"
+                    android:contentDescription="Play or pause"
                     android:layout_width="60dp"
                     android:layout_height="60dp"
                     android:layout_marginStart="20dp"
@@ -167,6 +230,7 @@
 
                 <ImageButton
                     android:id="@+id/btnNext"
+                    android:contentDescription="Next video"
                     style="@style/PlayerBtn"
                     android:src="@drawable/ic_next" />
 
@@ -177,11 +241,13 @@
 
                 <ImageButton
                     android:id="@+id/btnRotate"
+                    android:contentDescription="Rotate screen"
                     style="@style/PlayerBtn"
                     android:src="@drawable/ic_rotate" />
 
                 <ImageButton
                     android:id="@+id/btnAspect"
+                    android:contentDescription="Screen size"
                     style="@style/PlayerBtn"
                     android:src="@drawable/ic_aspect" />
             </LinearLayout>
@@ -190,6 +256,7 @@
 
     <ImageButton
         android:id="@+id/btnUnlock"
+                    android:contentDescription="Unlock screen"
         android:layout_width="56dp"
         android:layout_height="56dp"
         android:layout_gravity="start|center_vertical"
