@@ -8,11 +8,13 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import java.io.File
 
+data class Saved(val uri: Uri, val mime: String, val place: String)
+
 /** Copies finished files into the phone's shared folders so they show up in Gallery / Files / music apps. */
 object Saver {
     private const val FOLDER = "Grabbit"
 
-    fun publish(context: Context, file: File): String {
+    fun publish(context: Context, file: File): Saved {
         val ext = file.extension.lowercase()
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
             ?: when (ext) {
@@ -33,15 +35,14 @@ object Saver {
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
         }
         return try {
-            insert(context, file, mime, collection, dir)
-            "$dir/$FOLDER"
+            Saved(insert(context, file, mime, collection, dir), mime, "$dir/$FOLDER")
         } catch (e: Exception) {
-            insert(context, file, mime, MediaStore.Downloads.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_DOWNLOADS)
-            "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER"
+            val d = Environment.DIRECTORY_DOWNLOADS
+            Saved(insert(context, file, mime, MediaStore.Downloads.EXTERNAL_CONTENT_URI, d), mime, "$d/$FOLDER")
         }
     }
 
-    private fun insert(context: Context, file: File, mime: String, collection: Uri, dir: String) {
+    private fun insert(context: Context, file: File, mime: String, collection: Uri, dir: String): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
@@ -61,5 +62,6 @@ object Saver {
             resolver.delete(uri, null, null)
             throw e
         }
+        return uri
     }
 }

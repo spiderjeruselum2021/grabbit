@@ -7,5 +7,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         DynamicColors.applyToActivitiesIfAvailable(this)
+        Notifier.createChannels(this)
+        Engine.startInit(this)
     }
 }
