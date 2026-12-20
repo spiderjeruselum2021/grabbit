@@ -3,6 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item android:id="@+id/m_stream" android:title="Open network stream" app:showAsAction="never" />
     <item android:id="@+id/m_sort" android:title="Sort by…" app:showAsAction="never" />
+    <item android:id="@+id/m_theme" android:title="Theme…" app:showAsAction="never" />
     <item android:id="@+id/m_hw" android:title="Hardware decoding by default" android:checkable="true" app:showAsAction="never" />
     <item android:id="@+id/m_refresh" android:title="Refresh" app:showAsAction="never" />
 </menu>

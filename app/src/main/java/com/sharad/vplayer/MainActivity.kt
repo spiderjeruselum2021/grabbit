@@ -161,6 +161,13 @@ class MainActivity : AppCompatActivity() {
                 item.isChecked = !item.isChecked
                 Prefs.setHw(this, item.isChecked)
             }
+            R.id.m_theme -> {
+                val names = arrayOf("System default", "Light", "Dark")
+                AlertDialog.Builder(this).setTitle("Theme")
+                    .setSingleChoiceItems(names, Prefs.theme) { d, w ->
+                        d.dismiss(); Prefs.setTheme(this, w)
+                    }.show()
+            }
             R.id.m_sort -> {
                 val names = arrayOf("Name", "Date added", "Size", "Length")
                 AlertDialog.Builder(this).setTitle("Sort videos by")

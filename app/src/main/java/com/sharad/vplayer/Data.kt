@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.appcompat.app.AppCompatDelegate
 
 data class Video(
     val id: Long,
@@ -109,9 +110,28 @@ object Prefs {
     var hwDefault: Boolean = true
     var sort: Int = 0
 
+    /** 0 = follow system, 1 = light, 2 = dark */
+    var theme: Int = 0
+
+    fun applyTheme() {
+        AppCompatDelegate.setDefaultNightMode(
+            when (theme) {
+                1 -> AppCompatDelegate.MODE_NIGHT_NO
+                2 -> AppCompatDelegate.MODE_NIGHT_YES
+                else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            }
+        )
+    }
+
+    fun setTheme(ctx: Context, v: Int) {
+        theme = v; sp(ctx).edit().putInt("theme", v).apply()
+        applyTheme()
+    }
+
     fun init(ctx: Context) {
         hwDefault = sp(ctx).getBoolean("hw", true)
         sort = sp(ctx).getInt("sort", 0)
+        theme = sp(ctx).getInt("theme", 0)
     }
 
     fun setHw(ctx: Context, v: Boolean) {
