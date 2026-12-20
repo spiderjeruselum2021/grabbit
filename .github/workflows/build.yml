@@ -27,9 +27,10 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
+          tag_name: vplayer-build-${{ github.run_number }}
           name: VPlayer build ${{ github.run_number }}
           files: VPlayer.apk
+          make_latest: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     permissions:
