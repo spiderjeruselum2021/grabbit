@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
             folders = emptyList()
             b.grant.visibility = View.VISIBLE
             b.empty.visibility = View.VISIBLE
-            b.empty.text = "VPlayer needs access to your videos to list them."
+            b.empty.text = "VxPlayer needs access to your videos to list them."
             adapter.setRows(emptyList())
             supportActionBar?.title = getString(R.string.app_name)
             return

@@ -19,17 +19,17 @@ jobs:
       - name: Build release APK
         run: gradle :app:assembleRelease --stacktrace
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk VPlayer.apk
+        run: cp app/build/outputs/apk/release/app-release.apk VxPlayer.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: VPlayer-APK
-          path: VPlayer.apk
+          name: VxPlayer-APK
+          path: VxPlayer.apk
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: vplayer-build-${{ github.run_number }}
-          name: VPlayer build ${{ github.run_number }}
-          files: VPlayer.apk
+          tag_name: vxplayer-build-${{ github.run_number }}
+          name: VxPlayer build ${{ github.run_number }}
+          files: VxPlayer.apk
           make_latest: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

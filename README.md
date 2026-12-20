@@ -1,4 +1,4 @@
-# VPlayer
+# VxPlayer
 
 A personal Android video player: VLC's engine (libVLC — plays practically every codec/container VLC does: MKV, HEVC/H.265, AV1, VP9, DTS, AC3/EAC3, TrueHD, FLAC, ASS/SSA subtitles…) with a simple MX Player-style interface.
 

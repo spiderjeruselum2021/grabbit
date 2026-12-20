@@ -77,14 +77,14 @@ class PlayerActivity : AppCompatActivity() {
     private var focusReq: AudioFocusRequest? = null
     private var maxVol = 15
 
-    private data class Scale(val type: MediaPlayer.ScaleType, val label: String)
+    private data class Scale(val mode: Int, val label: String)
     private val scales = listOf(
-        Scale(MediaPlayer.ScaleType.SURFACE_BEST_FIT, "Fit to screen"),
-        Scale(MediaPlayer.ScaleType.SURFACE_FIT_SCREEN, "Crop"),
-        Scale(MediaPlayer.ScaleType.SURFACE_FILL, "Stretch"),
-        Scale(MediaPlayer.ScaleType.SURFACE_16_9, "16:9"),
-        Scale(MediaPlayer.ScaleType.SURFACE_4_3, "4:3"),
-        Scale(MediaPlayer.ScaleType.SURFACE_ORIGINAL, "100%"),
+        Scale(0, "Fit to screen"),
+        Scale(1, "Crop"),
+        Scale(2, "Stretch"),
+        Scale(3, "16:9"),
+        Scale(4, "4:3"),
+        Scale(5, "100%"),
     )
     private var scaleIdx = 0
 
@@ -133,6 +133,9 @@ class PlayerActivity : AppCompatActivity() {
         libVLC = LibVLC(this, arrayListOf("--audio-time-stretch"))
         player = MediaPlayer(libVLC).also { it.setEventListener(MediaPlayer.EventListener { e -> onVlcEvent(e) }) }
 
+        b.root.addOnLayoutChangeListener { _, l, t, r, bt, ol, ot, or_, ob ->
+            if (r - l != or_ - ol || bt - t != ob - ot) b.root.post { applyScale() }
+        }
         setupButtons()
         setupGestures()
         readIntent(intent)
@@ -175,7 +178,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        player?.attachViews(b.videoLayout, null, true, false)
+        player?.attachViews(b.videoLayout, null, true, true)
         registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         if (items.isNotEmpty()) {
             load(index, resumeAt)
@@ -270,7 +273,8 @@ class PlayerActivity : AppCompatActivity() {
         pendingSubs = extraSubs[i]?.isNotEmpty() == true
         requestFocus()
         p.play()
-        p.setVideoScale(scales[scaleIdx].type)
+        p.setVideoScale(MediaPlayer.ScaleType.SURFACE_BEST_FIT)
+        applyScale()
         showControls(true)
         if (pos > 3000 && startAt < 0) indicate("Resumed from ${fmtTime(pos)}")
     }
@@ -281,6 +285,7 @@ class PlayerActivity : AppCompatActivity() {
             MediaPlayer.Event.Playing -> {
                 if (p.rate != speed) p.setRate(speed)
                 if (pendingSubs) applySubs()
+                applyScale()
                 updatePlayIcon()
                 scheduleHide()
             }
@@ -295,7 +300,7 @@ class PlayerActivity : AppCompatActivity() {
                     b.cur.text = fmtTime(e.timeChanged)
                 }
             }
-            MediaPlayer.Event.Vout -> if (e.voutCount > 0) applyRotation()
+            MediaPlayer.Event.Vout -> if (e.voutCount > 0) { applyRotation(); applyScale() }
             MediaPlayer.Event.EndReached -> handler.post { onEnded() }
             MediaPlayer.Event.EncounteredError -> toast("Playback error")
         }
@@ -380,7 +385,7 @@ class PlayerActivity : AppCompatActivity() {
         b.btnUnlock.setOnClickListener { setLocked(false) }
         b.btnAspect.setOnClickListener {
             scaleIdx = (scaleIdx + 1) % scales.size
-            player?.setVideoScale(scales[scaleIdx].type)
+            applyScale()
             indicate(scales[scaleIdx].label)
             scheduleHide()
         }
@@ -470,6 +475,50 @@ class PlayerActivity : AppCompatActivity() {
         val c = WindowInsetsControllerCompat(window, window.decorView)
         c.hide(WindowInsetsCompat.Type.systemBars())
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
+    /** Display size of the video (after pixel aspect + rotation), or null if unknown yet. */
+    private fun videoSize(): Pair<Float, Float>? {
+        val vt = try { player?.currentVideoTrack } catch (_: Throwable) { null } ?: return null
+        if (vt.width <= 0 || vt.height <= 0) return null
+        var w = vt.width.toFloat()
+        val h = vt.height.toFloat()
+        if (vt.sarNum > 0 && vt.sarDen > 0) w = w * vt.sarNum / vt.sarDen
+        return if (vt.orientation in 4..7) Pair(h, w) else Pair(w, h)
+    }
+
+    /**
+     * VLC always renders "fit to screen"; every other mode is done by scaling the
+     * video view around its centre, which works reliably after rotation too.
+     */
+    private fun applyScale() {
+        val v = b.videoLayout
+        val lw = b.root.width.toFloat()
+        val lh = b.root.height.toFloat()
+        val size = videoSize()
+        if (lw <= 0 || lh <= 0 || size == null) {
+            v.scaleX = 1f; v.scaleY = 1f
+            return
+        }
+        val (vw, vh) = size
+        val fit = minOf(lw / vw, lh / vh)
+        val fw = vw * fit
+        val fh = vh * fit
+        fun boxFor(aspect: Float): Pair<Float, Float> =
+            if (lw / lh > aspect) Pair(lh * aspect, lh) else Pair(lw, lw / aspect)
+        var sx = 1f
+        var sy = 1f
+        when (scales[scaleIdx].mode) {
+            1 -> { val s = maxOf(lw / fw, lh / fh); sx = s; sy = s }
+            2 -> { sx = lw / fw; sy = lh / fh }
+            3 -> { val (tw, th) = boxFor(16f / 9f); sx = tw / fw; sy = th / fh }
+            4 -> { val (tw, th) = boxFor(4f / 3f); sx = tw / fw; sy = th / fh }
+            5 -> { val s = vw / fw; sx = s; sy = s }
+        }
+        v.pivotX = v.width / 2f
+        v.pivotY = v.height / 2f
+        v.scaleX = sx
+        v.scaleY = sy
     }
 
     private fun isLandscape() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -582,7 +631,7 @@ class PlayerActivity : AppCompatActivity() {
                 4 -> {
                     AlertDialog.Builder(this).setTitle("Video scale")
                         .setSingleChoiceItems(scales.map { s -> s.label }.toTypedArray(), scaleIdx) { d, w ->
-                            scaleIdx = w; player?.setVideoScale(scales[w].type); d.dismiss()
+                            scaleIdx = w; applyScale(); indicate(scales[w].label); d.dismiss()
                         }.show()
                 }
             }
@@ -730,9 +779,9 @@ class PlayerActivity : AppCompatActivity() {
 
             override fun onScaleEnd(detector: ScaleGestureDetector) {
                 if (pinchScale > 1.15f) {
-                    scaleIdx = 1; player?.setVideoScale(scales[1].type); indicate("Crop")
+                    scaleIdx = 1; applyScale(); indicate("Crop")
                 } else if (pinchScale < 0.87f) {
-                    scaleIdx = 0; player?.setVideoScale(scales[0].type); indicate("Fit to screen")
+                    scaleIdx = 0; applyScale(); indicate("Fit to screen")
                 }
             }
         })
