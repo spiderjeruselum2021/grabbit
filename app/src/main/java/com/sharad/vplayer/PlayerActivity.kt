@@ -333,6 +333,10 @@ class PlayerActivity : AppCompatActivity() {
         updatePlayIcon()
     }
 
+    private fun updateHwBadge() {
+        b.btnHw.text = if (hw) "HW" else "SW"
+    }
+
     private fun updatePlayIcon() {
         b.btnPlay.setImageResource(if (player?.isPlaying == true) R.drawable.ic_pause else R.drawable.ic_play)
     }
