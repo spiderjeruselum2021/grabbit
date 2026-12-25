@@ -26,4 +26,5 @@
     <string name="original">Original (no re-encode)</string>
     <string name="bitrate">Bitrate</string>
     <string name="convert">Convert to audio</string>
+    <string name="best_original">Best (original)</string>
 </resources>

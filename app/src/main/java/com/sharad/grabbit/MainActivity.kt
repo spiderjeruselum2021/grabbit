@@ -144,6 +144,8 @@ class MainActivity : AppCompatActivity() {
         showTab(startTab)
 
         modeGroup.addOnButtonCheckedListener { _, _, _ -> showModeOptions() }
+        audioGroup.setOnCheckedStateChangeListener { _, _ -> updateAudioHint() }
+        updateAudioHint()
         findViewById<MaterialButton>(R.id.pasteBtn).setOnClickListener { pasteFromClipboard() }
         findViewById<MaterialButton>(R.id.downloadBtn).setOnClickListener { startDownloads() }
         clearBtn.setOnClickListener { DownloadRepo.clearFinished() }
@@ -392,7 +394,10 @@ class MainActivity : AppCompatActivity() {
             }
         )
         audioGroup.check(
-            when (o.audioFormat) { "m4a" -> R.id.aM4a; "opus" -> R.id.aOpus; else -> R.id.aMp3 }
+            when (o.audioFormat) {
+                "mp3" -> R.id.aMp3; "m4a" -> R.id.aM4a; "opus" -> R.id.aOpus
+                "flac" -> R.id.aFlac; "wav" -> R.id.aWav; else -> R.id.aBest
+            }
         )
         subsSwitch.isChecked = o.subtitles
         playlistSwitch.isChecked = o.playlist
@@ -408,10 +413,25 @@ class MainActivity : AppCompatActivity() {
                 R.id.q720 -> 720; R.id.q480 -> 480; R.id.q360 -> 360
                 else -> null
             },
-            audioFormat = when (audioGroup.checkedChipId) { R.id.aM4a -> "m4a"; R.id.aOpus -> "opus"; else -> "mp3" },
+            audioFormat = when (audioGroup.checkedChipId) {
+                R.id.aMp3 -> "mp3"; R.id.aM4a -> "m4a"; R.id.aOpus -> "opus"
+                R.id.aFlac -> "flac"; R.id.aWav -> "wav"; else -> "best"
+            },
             subtitles = !audio && subsSwitch.isChecked,
             playlist = playlistSwitch.isChecked,
         )
+    }
+
+    private fun updateAudioHint() {
+        findViewById<TextView>(R.id.audioHint).text = when (audioGroup.checkedChipId) {
+            R.id.aMp3, R.id.aM4a, R.id.aOpus ->
+                "Re-encodes the best stream at top quality. Handy for older players, but it can't sound better than Best (original)."
+            R.id.aFlac, R.id.aWav ->
+                "Lossless container for editing apps. Big files; sound quality is the same as Best (original)."
+            else ->
+                "Highest quality: saves the site's best audio stream untouched, with no re-encoding. " +
+                    "YouTube gives Opus ~160 kbps, or AAC 256 kbps for YouTube Music Premium (import your cookies)."
+        }
     }
 
     private fun showModeOptions() {

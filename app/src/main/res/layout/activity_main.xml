@@ -201,25 +201,56 @@
                     app:selectionRequired="true"
                     app:singleSelection="true">
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/aMp3"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="MP3" />
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/aM4a"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="M4A" />
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/aOpus"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Opus" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/aBest"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/best_original" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/aMp3"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="MP3" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/aM4a"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="M4A" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/aOpus"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Opus" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/aFlac"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="FLAC" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/aWav"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="WAV" />
+
                 </com.google.android.material.chip.ChipGroup>
+
+                <TextView
+                    android:id="@+id/audioHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textAppearance="?attr/textAppearanceBodySmall" />
             </LinearLayout>
 
             <com.google.android.material.materialswitch.MaterialSwitch

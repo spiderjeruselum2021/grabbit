@@ -246,10 +246,12 @@ object DownloadRepo {
 
         when (o.mode) {
             Mode.AUDIO -> {
+                // Best audio stream available (highest bitrate first)
                 req.addOption("-f", "ba/b")
+                req.addOption("-S", "abr,asr")
                 req.addOption("-x")
                 req.addOption("--audio-format", o.audioFormat)
-                req.addOption("--audio-quality", "0")
+                if (o.audioFormat in listOf("mp3", "m4a", "opus")) req.addOption("--audio-quality", "0")
                 req.addOption("--embed-metadata")
                 if (o.audioFormat == "mp3") req.addOption("--embed-thumbnail")
             }

@@ -7,7 +7,7 @@ enum class Mode { VIDEO, AUDIO }
 data class DlOptions(
     val mode: Mode = Mode.VIDEO,
     val maxHeight: Int? = null,
-    val audioFormat: String = "mp3",
+    val audioFormat: String = "best",
     val subtitles: Boolean = false,
     val playlist: Boolean = false,
     val bitrateKbps: Int? = null,
@@ -30,7 +30,7 @@ object OptionsStore {
         return DlOptions(
             mode = if (p.getString("mode", "VIDEO") == "AUDIO") Mode.AUDIO else Mode.VIDEO,
             maxHeight = p.getInt("height", 0).takeIf { it > 0 },
-            audioFormat = p.getString("audio", "mp3") ?: "mp3",
+            audioFormat = p.getString("audio", "best") ?: "best",
             subtitles = p.getBoolean("subs", false),
             playlist = p.getBoolean("playlist", false),
         )
